@@ -1,78 +1,73 @@
-# Pakistan Jobs Hub (React)
+# Pakistan Jobs Hub
 
-A modern, mobile-friendly React job-posting portal inspired by the practical structure of Pakistan Jobs Bank.
+Pakistan Jobs Hub is a responsive job portal for discovering government and private job opportunities across Pakistan. It provides searchable listings, organization and taxonomy pages, job posters, archives, blog content, and a protected admin area for managing jobs and subscribers.
 
 ## Features
 
-- Home page with latest jobs grouped by posting date and source
-- Search + multi-filter system (location, profession, industry, organization, type, posting date)
-- Sorting (latest, deadline, alphabetical)
-- Routes for:
-  - Home
-  - Jobs by Date
-  - Jobs by Location
-  - Jobs by Profession
-  - Jobs by Industry
-  - Jobs by Organization
-  - Archives
-  - About
-- Job detail page with requirements, apply procedure, related jobs
-- Archives grouped by month/year
-- Sidebar quick links + Today/Government widgets
-- Featured jobs panel + latest jobs ticker
-- Load More behavior and empty states
-- Modular component structure for easy API integration later
+- Government, private, and all-job listings
+- Search and filters for location, profession, industry, organization, newspaper, category, and posting date
+- Job detail pages with requirements, application procedure, and related jobs
+- Department pages and newspaper/date/location taxonomy directories
+- Monthly archives and featured-job sections
+- Job poster uploads and detailed job posting forms
+- Supabase-backed public jobs, contact messages, and subscribers
+- Supabase Auth for administrator sign-in
+- Email alerts and automatic archive Edge Functions
+- Dark and light themes, bookmarks, and browser-local fallback mode
 
-## Tech Stack
+## Technology
 
-- React
-- React Router
-- Functional components with hooks
-- Plain CSS
-- Supabase REST (for public shared job posts)
+- React 18
+- React Router 6
+- Vite 5
+- Vanilla CSS
+- Supabase (PostgreSQL, Auth, Storage, and Edge Functions)
 
-## Setup
+## Getting Started
+
+Requirements:
+
+- Node.js 18 or newer
+- npm
+- A Supabase project for shared production data
 
 ```bash
 npm install
+cp .env.example .env
 npm run dev
 ```
 
-## Windows Notes (if `npm` or Vite fails)
+Open the local URL printed by Vite, usually `http://localhost:5173`.
 
-If PowerShell blocks `npm`/`npx` scripts, use:
-
-```bash
-npm.cmd install
-npm.cmd run dev
-```
-
-If you see `spawn EPERM` from Vite/esbuild, run terminal as Administrator once and retry:
-
-```bash
-npm.cmd run build
-npm.cmd run dev
-```
-
-Also allow `node.exe` and `node_modules\\esbuild\\esbuild.exe` in antivirus/Controlled Folder Access if enabled.
-
-Build for production:
+To create a production build:
 
 ```bash
 npm run build
 npm run preview
 ```
 
-## Public Daily Posting Setup (Required)
+## Environment Variables
 
-To make posted jobs visible to all public users, configure Supabase:
+Create `.env` from `.env.example`:
 
-1. Create a Supabase project.
-2. Create table `jobs_public` with this SQL:
+```env
+VITE_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_PUBLIC_KEY
+VITE_SUPABASE_POSTER_BUCKET=job-posters
+VITE_ADMIN_PASSCODE=A_STRONG_LOCAL_DEVELOPMENT_PASSCODE
+```
+
+Never put a Supabase service-role key or other secret in `VITE_*` variables. Vite exposes these values in the browser. `VITE_ADMIN_PASSCODE` is only a local fallback; use Supabase Auth for production administration.
+
+If Supabase is not configured, the app stores jobs, contact messages, and subscribers in browser local storage.
+
+## Supabase Setup
+
+### 1. Create the database tables
+
+Create these tables in the Supabase SQL Editor:
 
 ```sql
-create extension if not exists pgcrypto;
-
 create table if not exists public.jobs_public (
   id uuid primary key default gen_random_uuid(),
   title text not null,
@@ -102,63 +97,6 @@ create table if not exists public.jobs_public (
   created_at timestamptz not null default now()
 );
 
-alter table public.jobs_public enable row level security;
-
-create policy "public read jobs"
-on public.jobs_public
-for select
-to anon
-using (true);
-
-create policy "public insert jobs"
-on public.jobs_public
-for insert
-to anon
-with check (true);
-
-create policy "public update jobs"
-on public.jobs_public
-for update
-to anon
-using (true)
-with check (true);
-
-create policy "public delete jobs"
-on public.jobs_public
-for delete
-to anon
-using (true);
-```
-
-Create a public storage bucket for job posters:
-
-```sql
-insert into storage.buckets (id, name, public)
-values ('job-posters', 'job-posters', true)
-on conflict (id) do nothing;
-
-create policy "public upload posters"
-on storage.objects
-for insert
-to anon
-with check (bucket_id = 'job-posters');
-
-create policy "public read posters"
-on storage.objects
-for select
-to anon
-using (bucket_id = 'job-posters');
-
-create policy "public delete posters"
-on storage.objects
-for delete
-to anon
-using (bucket_id = 'job-posters');
-```
-
-Also create table `contact_messages` for Contact Us submissions:
-
-```sql
 create table if not exists public.contact_messages (
   id uuid primary key default gen_random_uuid(),
   full_name text not null,
@@ -171,31 +109,6 @@ create table if not exists public.contact_messages (
   updated_at timestamptz
 );
 
-alter table public.contact_messages enable row level security;
-
-create policy "public insert contact messages"
-on public.contact_messages
-for insert
-to anon
-with check (true);
-
-create policy "public read contact messages"
-on public.contact_messages
-for select
-to anon
-using (true);
-
-create policy "public update contact messages"
-on public.contact_messages
-for update
-to anon
-using (true)
-with check (true);
-```
-
-Also create table `subscribers` for email alerts:
-
-```sql
 create table if not exists public.subscribers (
   id uuid primary key default gen_random_uuid(),
   email text not null unique,
@@ -205,273 +118,203 @@ create table if not exists public.subscribers (
   updated_at timestamptz
 );
 
-alter table public.subscribers enable row level security;
-
-create policy "public insert subscribers"
-on public.subscribers
-for insert
-to anon
-with check (true);
-
-create policy "public read subscribers"
-on public.subscribers
-for select
-to anon
-using (true);
-
-create policy "public update subscribers"
-on public.subscribers
-for update
-to anon
-using (true)
-with check (true);
-
-create policy "public delete subscribers"
-on public.subscribers
-for delete
-to anon
-using (true);
-```
-
-3. Copy `.env.example` to `.env` and set values:
-
-```bash
-VITE_SUPABASE_URL=...
-VITE_SUPABASE_ANON_KEY=...
-VITE_ADMIN_PASSCODE=...
-VITE_SUPABASE_POSTER_BUCKET=job-posters
-```
-
-4. Restart dev server.
-
-Now `/admin` (hidden from navbar) is your admin page. It requires `VITE_ADMIN_PASSCODE` to unlock posting.
-Published jobs write to Supabase and all users can see new jobs.
-Contact messages and subscriber emails also write to Supabase. If Supabase is not configured, jobs, contact messages, and subscribers fall back to browser local storage on that device.
-
-Admin page capabilities now include:
-- post, edit, and delete jobs
-- archive and unarchive jobs
-- view, filter, update, export, and delete contact messages
-- view, filter, export, activate/deactivate, and delete subscribers
-- dashboard stats for jobs, unread messages, and active subscribers
-
-Poster images now use Supabase Storage when configured. In local mode they fall back to browser data URLs.
-
-## Production-Safe Supabase Setup
-
-For production, do not keep admin protected by frontend passcode only. Use Supabase Auth plus RLS tied to an admin table.
-
-### 1. Create an admin user in Supabase Auth
-
-- Go to `Authentication -> Users`
-- Create a user manually, or sign up once and then keep that account as admin
-
-### 2. Create admin mapping table
-
-Run this SQL and replace the inserted UUID with the real Supabase Auth user id of your admin:
-
-```sql
 create table if not exists public.admin_users (
   user_id uuid primary key references auth.users(id) on delete cascade,
   created_at timestamptz not null default now()
 );
 
+alter table public.jobs_public enable row level security;
+alter table public.contact_messages enable row level security;
+alter table public.subscribers enable row level security;
 alter table public.admin_users enable row level security;
-
-drop policy if exists "admins can read admin_users" on public.admin_users;
-
-create policy "admins can read admin_users"
-on public.admin_users
-for select
-to authenticated
-using (auth.uid() = user_id);
-
--- Example only: replace with your actual auth user id
--- insert into public.admin_users (user_id) values ('YOUR-AUTH-USER-ID');
 ```
 
-### 3. Production-safe table/storage policies
+### 2. Configure RLS policies
 
-Use this policy model:
+The public site should be able to read jobs and submit contact messages and subscriptions. Only authenticated users listed in `admin_users` should manage jobs and private records.
 
 ```sql
-drop policy if exists "public insert jobs" on public.jobs_public;
-drop policy if exists "public update jobs" on public.jobs_public;
-drop policy if exists "public delete jobs" on public.jobs_public;
-drop policy if exists "public read contact messages" on public.contact_messages;
-drop policy if exists "public update contact messages" on public.contact_messages;
-drop policy if exists "public delete contact messages" on public.contact_messages;
-drop policy if exists "public read subscribers" on public.subscribers;
-drop policy if exists "public update subscribers" on public.subscribers;
-drop policy if exists "public delete subscribers" on public.subscribers;
+create policy "public read jobs"
+on public.jobs_public for select
+to anon, authenticated
+using (true);
 
 create policy "admins manage jobs"
-on public.jobs_public
-for all
+on public.jobs_public for all
 to authenticated
 using (exists (select 1 from public.admin_users where user_id = auth.uid()))
 with check (exists (select 1 from public.admin_users where user_id = auth.uid()));
 
-create policy "public read jobs"
-on public.jobs_public
-for select
-to anon, authenticated
-using (true);
-
 create policy "public insert contact messages"
-on public.contact_messages
-for insert
+on public.contact_messages for insert
 to anon, authenticated
 with check (true);
 
 create policy "admins read contact messages"
-on public.contact_messages
-for select
+on public.contact_messages for select
 to authenticated
 using (exists (select 1 from public.admin_users where user_id = auth.uid()));
 
 create policy "admins update contact messages"
-on public.contact_messages
-for update
+on public.contact_messages for update
 to authenticated
 using (exists (select 1 from public.admin_users where user_id = auth.uid()))
 with check (exists (select 1 from public.admin_users where user_id = auth.uid()));
 
 create policy "admins delete contact messages"
-on public.contact_messages
-for delete
+on public.contact_messages for delete
 to authenticated
 using (exists (select 1 from public.admin_users where user_id = auth.uid()));
 
 create policy "public insert subscribers"
-on public.subscribers
-for insert
+on public.subscribers for insert
 to anon, authenticated
 with check (true);
 
 create policy "admins read subscribers"
-on public.subscribers
-for select
+on public.subscribers for select
 to authenticated
 using (exists (select 1 from public.admin_users where user_id = auth.uid()));
 
 create policy "admins update subscribers"
-on public.subscribers
-for update
+on public.subscribers for update
 to authenticated
 using (exists (select 1 from public.admin_users where user_id = auth.uid()))
 with check (exists (select 1 from public.admin_users where user_id = auth.uid()));
 
 create policy "admins delete subscribers"
-on public.subscribers
-for delete
+on public.subscribers for delete
 to authenticated
 using (exists (select 1 from public.admin_users where user_id = auth.uid()));
+```
 
-drop policy if exists "public upload posters" on storage.objects;
-drop policy if exists "public delete posters" on storage.objects;
+### 3. Create the poster bucket
+
+In Supabase Storage, create a public bucket named `job-posters`, or run:
+
+```sql
+insert into storage.buckets (id, name, public)
+values ('job-posters', 'job-posters', true)
+on conflict (id) do nothing;
 
 create policy "admins upload posters"
-on storage.objects
-for insert
+on storage.objects for insert
 to authenticated
 with check (
-  bucket_id = 'job-posters' and
-  exists (select 1 from public.admin_users where user_id = auth.uid())
+  bucket_id = 'job-posters'
+  and exists (select 1 from public.admin_users where user_id = auth.uid())
 );
 
 create policy "public read posters"
-on storage.objects
-for select
+on storage.objects for select
 to anon, authenticated
 using (bucket_id = 'job-posters');
 
 create policy "admins delete posters"
-on storage.objects
-for delete
+on storage.objects for delete
 to authenticated
 using (
-  bucket_id = 'job-posters' and
-  exists (select 1 from public.admin_users where user_id = auth.uid())
+  bucket_id = 'job-posters'
+  and exists (select 1 from public.admin_users where user_id = auth.uid())
 );
 ```
 
-### 4. Admin login behavior
+### 4. Create an administrator
 
-When `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are configured, `/admin` now uses Supabase Auth email/password login.
-The old passcode is only used as a local fallback when Supabase Auth is not configured.
+1. Create an email/password user in **Supabase Auth**.
+2. Copy the user's UUID.
+3. Add it to `admin_users`:
 
-### 5. Deploy the Edge Function for subscriber email alerts
-
-Function source:
-
-- `supabase/functions/send-job-alert/index.ts`
-- `supabase/functions/auto-archive-jobs/index.ts`
-
-Required function secrets:
-
-```bash
-SUPABASE_URL=...
-SUPABASE_SERVICE_ROLE_KEY=...
-RESEND_API_KEY=...
-RESEND_FROM_EMAIL=alerts@yourdomain.com
+```sql
+insert into public.admin_users (user_id)
+values ('YOUR_AUTH_USER_UUID');
 ```
 
-Deploy commands:
+Visit `/#/admin` to sign in.
+
+## Edge Functions
+
+The repository includes two Supabase Edge Functions:
+
+- `send-job-alert` sends job notifications to active subscribers.
+- `auto-archive-jobs` archives jobs 30 days after their deadline.
+
+Required server-side secrets:
+
+```text
+SUPABASE_URL
+SUPABASE_SERVICE_ROLE_KEY
+RESEND_API_KEY
+RESEND_FROM_EMAIL
+```
+
+Deploy and configure them with the Supabase CLI:
 
 ```bash
+npm install --global supabase
+supabase login
+supabase link --project-ref YOUR_PROJECT_REF
+
 supabase functions deploy send-job-alert
 supabase functions deploy auto-archive-jobs
-supabase secrets set SUPABASE_URL=...
-supabase secrets set SUPABASE_SERVICE_ROLE_KEY=...
-supabase secrets set RESEND_API_KEY=...
-supabase secrets set RESEND_FROM_EMAIL=...
+
+supabase secrets set SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
+supabase secrets set SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
+supabase secrets set RESEND_API_KEY=YOUR_RESEND_API_KEY
+supabase secrets set RESEND_FROM_EMAIL=alerts@yourdomain.com
 ```
 
-### 6. Automatic archiving after 30 days from deadline
+The service-role key must remain on the server and must never be added to a Vite environment variable.
 
-The `auto-archive-jobs` function archives any job where:
+Schedule `auto-archive-jobs` in the Supabase Dashboard. A daily cron of `0 2 * * *` runs it at 2:00 AM UTC.
 
-- `is_archived = false`
-- `deadline <= current_date - 30 days`
+## Available Scripts
 
-Deploy it:
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the Vite development server |
+| `npm run build` | Create the production build in `dist/` |
+| `npm run preview` | Preview the production build locally |
+| `npm run deploy` | Deploy `dist/` to GitHub Pages |
+
+The app uses a hash router, so routes work under GitHub Pages or other static hosts.
+
+## Deployment
+
+1. Configure the environment variables in the hosting platform.
+2. Run `npm run build`.
+3. Publish the generated `dist/` directory.
+
+For GitHub Pages:
 
 ```bash
-supabase functions deploy auto-archive-jobs
+npm run deploy
 ```
 
-It uses these secrets:
+In the repository's Pages settings, select the `gh-pages` branch as the deployment source.
 
-```bash
-SUPABASE_URL=...
-SUPABASE_SERVICE_ROLE_KEY=...
-```
-
-Then schedule it in Supabase Dashboard:
-
-- Go to `Edge Functions`
-- Open `auto-archive-jobs`
-- Create a schedule
-- Recommended cron: `0 2 * * *`
-
-That runs every day at 2:00 AM UTC and automatically moves expired jobs into archive 30 days after their deadline date.
-
-## Folder Structure
+## Project Structure
 
 ```text
 src/
-  components/
-  pages/
-  data/
-  utils/
-  App.jsx
-  main.jsx
-  styles.css
+  components/       Reusable interface components
+  context/          Shared jobs state
+  data/             Departments and fallback content
+  lib/              Supabase and API helpers
+  pages/            Routed application pages
+  utils/            Filtering and formatting utilities
+  App.jsx           Routes and application layout
+  main.jsx          React entry point
+  styles.css        Application styles
+supabase/
+  functions/        Job alert and archive Edge Functions
+img/               Repository image assets
 ```
 
-## Notes for Backend Integration
+## Contributing
 
-- Replace `src/data/jobs.js` with API calls.
-- Keep filter and grouping utilities in `src/utils/jobs.js` and map API response fields to the same shape.
-- Add loading and error states in pages/components when connecting real endpoints.
+Contributions are welcome. For changes:
+
+1. Create a focused feature or fix branch.
+2. Run `npm run build`.
+3. Open a pull request with the behavior and testing summary.
