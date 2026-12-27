@@ -5,98 +5,130 @@ const ADMIN_SESSION_KEY = 'jobs_hub_admin_session'
 function isPlaceholder(value) {
   if (!value) return true
   const trimmed = String(value).trim()
-  const lower = trimmed.toLowerCase()
-  return (
-    trimmed === '...' ||
-    lower.includes('your_') ||
-    lower.includes('your-project-id') ||
-    trimmed.includes('<') ||
-    trimmed.includes('>')
-  )
+  return trimmed === '...' || /your_|your-project-id|[<>]/i.test(trimmed)
 }
 
 const hasSupabaseAuthConfig = Boolean(
-  SUPABASE_URL &&
-  SUPABASE_ANON_KEY &&
-  !isPlaceholder(SUPABASE_URL) &&
-  !isPlaceholder(SUPABASE_ANON_KEY)
+  SUPABASE_URL && SUPABASE_ANON_KEY &&
+  !isPlaceholder(SUPABASE_URL) && !isPlaceholder(SUPABASE_ANON_KEY)
 )
+const isLocalDemo = !hasSupabaseAuthConfig && import.meta.env.DEV === true &&
+  import.meta.env.VITE_ENABLE_LOCAL_DEMO === 'true'
+
+// Only app_metadata may be set by a trusted administrator. Never trust user_metadata.
+function isJobsAdmin(user) {
+  return user?.app_metadata?.jobs_admin === true
+}
 
 function getStoredAdminSession() {
   try {
-    const raw = localStorage.getItem(ADMIN_SESSION_KEY)
-    if (!raw) return null
-    return JSON.parse(raw)
+    // Do not leave the previous release's persistent JWT in localStorage.
+    localStorage.removeItem(ADMIN_SESSION_KEY)
+    const session = JSON.parse(sessionStorage.getItem(ADMIN_SESSION_KEY) || 'null')
+    return isJobsAdmin(session?.user) ? session : null
   } catch {
     return null
   }
 }
 
 function setStoredAdminSession(session) {
-  localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify(session))
+  const expiresAt = Number(session.expires_at) ||
+    Math.floor(Date.now() / 1000) + Number(session.expires_in || 0)
+  sessionStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({ ...session, expires_at: expiresAt }))
 }
 
 function clearStoredAdminSession() {
+  sessionStorage.removeItem(ADMIN_SESSION_KEY)
+  // Remove credentials left by earlier releases.
   localStorage.removeItem(ADMIN_SESSION_KEY)
 }
 
-function getAdminAccessToken() {
-  return getStoredAdminSession()?.access_token || ''
+async function requestSession(grant, body) {
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=${grant}`, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  if (!response.ok) throw new Error('Admin authentication failed. Please sign in again.')
+  const session = await response.json()
+  if (!session.access_token || !isJobsAdmin(session.user)) {
+    clearStoredAdminSession()
+    throw new Error('This account is not authorized to administer Pakistan Jobs Hub.')
+  }
+  return session
+}
+
+let refreshInFlight = null
+let sessionGeneration = 0
+
+async function getAdminAccessToken() {
+  const session = getStoredAdminSession()
+  if (!session) return ''
+  if (Number(session.expires_at) > Date.now() / 1000 + 60) return session.access_token || ''
+  if (!session.refresh_token) {
+    clearStoredAdminSession()
+    return ''
+  }
+  if (!refreshInFlight) {
+    const generation = sessionGeneration
+    refreshInFlight = requestSession('refresh_token', { refresh_token: session.refresh_token })
+      .then((refreshed) => {
+        if (sessionGeneration !== generation) return ''
+        setStoredAdminSession(refreshed)
+        return refreshed.access_token
+      })
+      .catch(() => {
+        if (sessionGeneration === generation) clearStoredAdminSession()
+        return ''
+      })
+      .finally(() => { refreshInFlight = null })
+  }
+  return refreshInFlight
 }
 
 async function loginAdmin(email, password) {
-  if (!hasSupabaseAuthConfig) {
-    throw new Error('Supabase Auth is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env')
-  }
-
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({ email, password })
-  })
-
-  if (!response.ok) {
-    const message = await response.text()
-    throw new Error(message || 'Invalid admin credentials.')
-  }
-
-  const session = await response.json()
+  if (!hasSupabaseAuthConfig) throw new Error('Admin authentication is not configured.')
+  const generation = ++sessionGeneration
+  clearStoredAdminSession()
+  const session = await requestSession('password', { email, password })
+  if (sessionGeneration !== generation) throw new Error('Sign-in cancelled.')
   setStoredAdminSession(session)
   return session
 }
 
 async function fetchCurrentAdmin() {
   if (!hasSupabaseAuthConfig) return null
-  const accessToken = getAdminAccessToken()
-  if (!accessToken) return null
-
+  const token = await getAdminAccessToken()
+  if (!token) return null
   const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${accessToken}`
-    }
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` }
   })
-
   if (!response.ok) {
     clearStoredAdminSession()
     return null
   }
-
-  return response.json()
+  const user = await response.json()
+  if (!isJobsAdmin(user)) {
+    clearStoredAdminSession()
+    return null
+  }
+  return user
 }
 
-function logoutAdmin() {
+async function logoutAdmin() {
+  const token = getStoredAdminSession()?.access_token
+  sessionGeneration += 1
   clearStoredAdminSession()
+  if (token && hasSupabaseAuthConfig) {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/logout?scope=local`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` }
+    })
+    if (!response.ok) throw new Error('Signed out locally; server sign-out could not be confirmed.')
+  }
 }
 
 export {
-  hasSupabaseAuthConfig,
-  getStoredAdminSession,
-  getAdminAccessToken,
-  loginAdmin,
-  fetchCurrentAdmin,
-  logoutAdmin
+  hasSupabaseAuthConfig, isLocalDemo, isJobsAdmin, getStoredAdminSession,
+  getAdminAccessToken, loginAdmin, fetchCurrentAdmin, logoutAdmin
 }

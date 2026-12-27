@@ -65,6 +65,7 @@ function ContactPage() {
             <input
               type="text"
               placeholder="Full Name"
+              maxLength={120}
               value={form.fullName}
               onChange={(e) => onChange('fullName', e.target.value)}
               required
@@ -72,6 +73,7 @@ function ContactPage() {
             <input
               type="email"
               placeholder="Email Address"
+              maxLength={254}
               value={form.email}
               onChange={(e) => onChange('email', e.target.value)}
               required
@@ -79,12 +81,14 @@ function ContactPage() {
             <input
               type="text"
               placeholder="Subject"
+              maxLength={200}
               value={form.subject}
               onChange={(e) => onChange('subject', e.target.value)}
               required
             />
             <textarea
               placeholder="Message"
+              maxLength={5000}
               rows="6"
               value={form.message}
               onChange={(e) => onChange('message', e.target.value)}
@@ -115,6 +119,7 @@ function ContactPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Enter your email"
+                  maxLength={254}
                 required
               />
               <button type="submit" disabled={isSubscribing}>{isSubscribing ? 'Saving...' : 'Subscribe'}</button>

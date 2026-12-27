@@ -16,6 +16,9 @@ function PrivacyPage() {
           not intentionally collect unnecessary personal information.
         </p>
         <p>
+          To stop receiving job alerts, contact support@pakistanjobshub.com and request removal from the mailing list.
+        </p>
+        <p>
           Users should avoid sharing sensitive information in contact forms unless it is necessary for their request.
         </p>
       </section>

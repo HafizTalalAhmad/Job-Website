@@ -37,6 +37,7 @@ function SubscriptionBar() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Enter your email"
+            maxLength={254}
             required
           />
           <button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving...' : 'Subscribe'}</button>

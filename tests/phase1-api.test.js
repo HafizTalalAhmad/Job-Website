@@ -1,0 +1,209 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import vm from 'node:vm'
+import { webcrypto } from 'node:crypto'
+
+const authSource = await readFile(new URL('../src/lib/supabaseAuth.js', import.meta.url), 'utf8')
+const apiSource = await readFile(new URL('../src/lib/jobsApi.js', import.meta.url), 'utf8')
+const env = { VITE_SUPABASE_URL: 'https://test.invalid', VITE_SUPABASE_ANON_KEY: 'anon-test', DEV: false }
+const key = 'jobs_hub_admin_session'
+const citizen = { id: 'ordinary', app_metadata: {}, user_metadata: { jobs_admin: true } }
+const admin = { id: 'admin', app_metadata: { jobs_admin: true } }
+const session = (user = admin, expiry = Date.now() / 1000 + 3600) => ({
+  access_token: 'admin-token', refresh_token: 'refresh-token', expires_at: expiry, user
+})
+const contact = { fullName: 'Example User', email: 'example@example.invalid', subject: 'Test', message: 'Hello' }
+const job = { title: 'Engineer', organization: 'Example', applyLink: 'https://example.invalid/apply' }
+const img = { name: 'poster.jpg', type: 'image/jpeg', size: 1024 }
+
+function storage() {
+  const entries = new Map()
+  return { getItem: (k) => entries.get(k) ?? null, setItem: (k, v) => entries.set(k, String(v)), removeItem: (k) => entries.delete(k) }
+}
+function response(data, status = 200) {
+  return new Response(status === 204 ? null : JSON.stringify(data), {
+    status, headers: { 'Content-Type': 'application/json' }
+  })
+}
+async function harness({ config = env, currentSession, handle = () => response(null, 204) } = {}) {
+  const calls = [], sessionStorage = storage(), localStorage = storage()
+  if (currentSession) sessionStorage.setItem(key, JSON.stringify(currentSession))
+  const context = vm.createContext({
+    URL, Date, console, crypto: webcrypto, sessionStorage, localStorage,
+    fetch: async (url, options = {}) => {
+      const call = { url, method: options.method || 'GET', headers: options.headers, body: options.body }
+      calls.push(call)
+      return handle(call)
+    }
+  })
+  const init = (meta) => { meta.env = config }
+  const auth = new vm.SourceTextModule(authSource, { context, initializeImportMeta: init })
+  const api = new vm.SourceTextModule(apiSource, { context, initializeImportMeta: init })
+  await api.link((specifier) => {
+    assert.equal(specifier, './supabaseAuth')
+    return auth
+  })
+  await api.evaluate()
+  return { api: api.namespace, auth: auth.namespace, calls, sessionStorage, localStorage }
+}
+
+test('public contact submit works without admin access and returns no private row', async () => {
+  const { api, calls } = await harness()
+  assert.equal(await api.createContactMessage(contact), true)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].headers.Authorization, 'Bearer anon-test')
+  assert.equal(calls[0].headers.Prefer, 'return=minimal')
+  assert.equal(JSON.parse(calls[0].body).email, contact.email)
+})
+
+test('invalid contact and subscriber input is rejected before any request', async () => {
+  const { api, calls } = await harness()
+  await assert.rejects(api.createContactMessage({ ...contact, message: 'x'.repeat(5001) }), /valid/)
+  await assert.rejects(api.createSubscriber({ email: 'bad' }), /valid email/)
+  assert.equal(calls.length, 0)
+})
+
+test('public subscription uses a write-only RPC, without reading subscriber details', async () => {
+  const { api, calls } = await harness()
+  assert.equal(await api.createSubscriber({ email: '  TEST@example.invalid ', source: 'contact' }), true)
+  assert.match(calls[0].url, /rpc\/subscribe_to_job_alerts$/)
+  assert.equal(calls[0].headers.Prefer, 'return=minimal')
+  assert.deepEqual(JSON.parse(calls[0].body), { p_email: 'test@example.invalid', p_source: 'contact' })
+  assert.equal(await api.createSubscriber({ email: 'footer@example.invalid', source: 'footer' }), true)
+  assert.equal(JSON.parse(calls[1].body).p_source, 'footer')
+})
+
+test('production fails closed when database config is missing', async () => {
+  const { api, localStorage } = await harness({ config: { DEV: false, VITE_ENABLE_LOCAL_DEMO: 'true' } })
+  await assert.rejects(api.createContactMessage(contact), /not configured/)
+  await assert.rejects(api.createSubscriber({ email: contact.email }), /not configured/)
+  await assert.rejects(api.fetchPublicJobs(), /not configured/)
+  assert.equal(localStorage.getItem('jobs_hub_local_contact_messages'), null)
+})
+
+test('demo fallback requires explicit development-only opt-in', async () => {
+  const { api } = await harness({ config: { DEV: true, VITE_ENABLE_LOCAL_DEMO: 'true' } })
+  const local = await api.createContactMessage(contact)
+  assert.equal(local.email, contact.email)
+})
+
+test('login rejects regular accounts even if editable user metadata claims admin', async () => {
+  const { auth, sessionStorage } = await harness({ handle: () => response(session(citizen)) })
+  await assert.rejects(auth.loginAdmin('test@example.invalid', 'fake-password'), /not authorized/)
+  assert.equal(sessionStorage.getItem(key), null)
+})
+
+test('trusted admin session is stored, and logout revokes it locally and on server', async () => {
+  const { auth, calls, sessionStorage } = await harness({
+    handle: (call) => call.url.includes('/logout') ? response(null, 204) : response(session())
+  })
+  await auth.loginAdmin('admin@example.invalid', 'fake-password')
+  assert.equal(await auth.getAdminAccessToken(), 'admin-token')
+  await auth.logoutAdmin()
+  assert.equal(sessionStorage.getItem(key), null)
+  assert.match(calls[1].url, /logout/)
+})
+
+test('expired admin sessions refresh once across concurrent requests', async () => {
+  const { auth, calls } = await harness({
+    currentSession: session(admin, 1),
+    handle: () => response({ ...session(), access_token: 'refreshed-token' })
+  })
+  assert.deepEqual(await Promise.all([auth.getAdminAccessToken(), auth.getAdminAccessToken()]), ['refreshed-token', 'refreshed-token'])
+  assert.equal(calls.length, 1)
+  assert.match(calls[0].url, /refresh_token/)
+})
+
+test('server-verified user without admin metadata loses the session', async () => {
+  const { auth, sessionStorage } = await harness({
+    currentSession: session(), handle: () => response(citizen)
+  })
+  assert.equal(await auth.fetchCurrentAdmin(), null)
+  assert.equal(sessionStorage.getItem(key), null)
+})
+
+test('unauthorized job delete never contacts storage or database', async () => {
+  const { api, calls } = await harness()
+  await assert.rejects(api.deletePublicJob('job-id'), /Admin login required/)
+  assert.equal(calls.length, 0)
+})
+
+test('zero-row delete cannot report success or remove a poster', async () => {
+  const { api, calls } = await harness({ currentSession: session(), handle: () => response([]) })
+  await assert.rejects(api.deletePublicJob('job-id'), /not confirmed/)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].headers.Authorization, 'Bearer admin-token')
+})
+
+test('confirmed admin delete removes only an unreferenced poster afterwards', async () => {
+  const { api, calls } = await harness({
+    currentSession: session(),
+    handle: (call) => call.url.includes('/storage/') ? response(null, 204) :
+      call.method === 'DELETE' ? response([{ id: 'job-id', poster_path: 'old.jpg' }]) : response([])
+  })
+  assert.equal(await api.deletePublicJob('job-id'), true)
+  assert.deepEqual(calls.map((c) => c.method), ['DELETE', 'GET', 'DELETE'])
+  assert.ok(calls.every((c) => c.headers.Authorization === 'Bearer admin-token'))
+  assert.deepEqual(JSON.parse(calls[2].body), { prefixes: ['old.jpg'] })
+})
+
+test('shared poster remains if another job still references it', async () => {
+  const { api, calls } = await harness({
+    currentSession: session(), handle: (call) => call.method === 'DELETE' ?
+      response([{ id: 'job-id', poster_path: 'shared.jpg' }]) : response([{ id: 'other-job' }])
+  })
+  await api.deletePublicJob('job-id')
+  assert.equal(calls.length, 2)
+  assert.ok(!calls.some((c) => c.url.includes('/storage/')))
+})
+
+test('failed poster replacement leaves original poster intact', async () => {
+  const { api, calls } = await harness({
+    currentSession: session(),
+    handle: (call) => {
+      if (call.url.includes('select=poster_path')) return response([{ poster_path: 'old.jpg' }])
+      if (call.method === 'PATCH') return response({ error: 'mock failure' }, 500)
+      if (call.method === 'GET') return response([])
+      return response(null, 204)
+    }
+  })
+  await assert.rejects(api.updatePublicJob('job-id', { ...job, posterFile: img, posterPath: 'old.jpg' }))
+  const deletion = calls.filter((c) => c.method === 'DELETE')
+  assert.equal(deletion.length, 1)
+  assert.notEqual(JSON.parse(deletion[0].body).prefixes[0], 'old.jpg')
+  assert.ok(calls.findIndex((c) => c.method === 'PATCH') < calls.findIndex((c) => c.method === 'DELETE'))
+})
+
+test('successful poster replacement removes the old image only after confirmed PATCH', async () => {
+  const { api, calls } = await harness({
+    currentSession: session(),
+    handle: (call) => {
+      if (call.url.includes('select=poster_path')) return response([{ poster_path: 'old.jpg' }])
+      if (call.method === 'PATCH') return response([{ id: 'job-id', ...JSON.parse(call.body) }])
+      if (call.method === 'GET') return response([])
+      return response(null, 204)
+    }
+  })
+  const updated = await api.updatePublicJob('job-id', { ...job, posterFile: img, posterPath: 'old.jpg' })
+  assert.equal(updated.id, 'job-id')
+  const deletion = calls.find((c) => c.method === 'DELETE')
+  assert.deepEqual(JSON.parse(deletion.body), { prefixes: ['old.jpg'] })
+  assert.ok(calls.indexOf(deletion) > calls.findIndex((c) => c.method === 'PATCH'))
+})
+
+test('unsafe application URLs and disallowed/oversized posters are rejected', async () => {
+  const { api, calls } = await harness({ currentSession: session() })
+  await assert.rejects(api.createPublicJob({ ...job, applyLink: 'javascript:alert(1)' }), /valid HTTP/)
+  assert.throws(() => api.validatePosterFile({ type: 'image/svg+xml', size: 10 }), /Choose a JPEG/)
+  assert.throws(() => api.validatePosterFile({ type: 'image/png', size: 6 * 1024 * 1024 }), /Choose a JPEG/)
+  assert.equal(calls.length, 0)
+})
+
+test('alert request passes only canonical job ID with administrator token', async () => {
+  const { api, calls } = await harness({ currentSession: session(), handle: () => response({ accepted: 2 }) })
+  const result = await api.triggerJobAlert({ id: 'job-id', title: 'untrusted', applyLink: 'untrusted' })
+  assert.equal(result.accepted, 2)
+  assert.deepEqual(JSON.parse(calls[0].body), { jobId: 'job-id' })
+  assert.equal(calls[0].headers.Authorization, 'Bearer admin-token')
+})
