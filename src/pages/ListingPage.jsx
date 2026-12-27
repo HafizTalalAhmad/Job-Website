@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import FilterPanel from '../components/FilterPanel'
 import JobGroupByDate from '../components/JobGroupByDate'
 import PrivateJobTable from '../components/PrivateJobTable'
@@ -17,7 +17,7 @@ const baseFilters = {
 }
 
 function ListingPage({ mode, title, description }) {
-  const { jobs } = useJobs()
+  const { jobs, isLoadingJobs, jobsError } = useJobs()
   const location = useLocation()
   const [filters, setFilters] = useState(baseFilters)
   const [sortBy, setSortBy] = useState('latest')
@@ -58,11 +58,11 @@ function ListingPage({ mode, title, description }) {
       const beforeTo = !toDate || job.postDate <= toDate
       return afterFrom && beforeTo
     })
-  }, [filters, sortBy, mode, fromDate, toDate, query])
-  const showsFilters = mode !== 'government' && mode !== 'private' && mode !== 'all'
+  }, [jobs, filters, sortBy, mode, fromDate, toDate, query])
+  const showsFilters = true
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize))
-  const start = (currentPage - 1) * pageSize
+  const start = (Math.min(currentPage, totalPages) - 1) * pageSize
   const end = start + pageSize
   const pagedJobs = filtered.slice(start, end)
   const groupedByDate = useMemo(() => groupJobs(pagedJobs, 'postDate'), [pagedJobs])
@@ -78,6 +78,8 @@ function ListingPage({ mode, title, description }) {
   useEffect(() => {
     setCurrentPage(1)
   }, [filters, sortBy, mode, fromDate, toDate, query])
+
+  useEffect(() => { setCurrentPage((page) => Math.min(page, totalPages)) }, [totalPages])
 
   return (
     <main className="container layout inner-layout">
@@ -117,6 +119,7 @@ function ListingPage({ mode, title, description }) {
           )}
         </section>
 
+        {query && <section className="panel"><p>Search results for <strong>{query}</strong> · <Link to={location.pathname}>Clear search</Link></p></section>}
         {showsFilters && (
           <FilterPanel
             mode={mode}
@@ -145,8 +148,7 @@ function ListingPage({ mode, title, description }) {
         )}
 
         <section className="panel grouped-listing">
-          {isPrivatePage ? <PrivateJobTable jobs={pagedJobs} /> : <JobGroupByDate grouped={groupedByDate} />}
-          {!isPrivatePage && !groupedByDate.length && <p className="empty-state">No jobs matched your criteria.</p>}
+          {isLoadingJobs ? <p role="status">Loading vacancies…</p> : jobsError ? <p role="alert">Unable to load vacancies. Please try again later.</p> : !filtered.length ? <p className="empty-state">No current vacancies match your criteria.</p> : isPrivatePage ? <PrivateJobTable jobs={pagedJobs} /> : <JobGroupByDate grouped={groupedByDate} />}
           <div className="pagination-wrap">
             <div className="pagination">
               <button

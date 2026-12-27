@@ -23,7 +23,7 @@ const slides = [
   {
     id: 'slide-3',
     department: 'Inter-Services Public Relations',
-    cta: '/admin',
+    cta: '/jobs/government',
     tone: 'signals',
     image: isprImage
   },

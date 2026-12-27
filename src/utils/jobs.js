@@ -6,10 +6,10 @@ const dateFmt = new Intl.DateTimeFormat('en-PK', {
 
 export const toDate = (value) => new Date(`${value}T00:00:00`)
 
-export const formatDate = (value) => dateFmt.format(toDate(value))
+export const formatDate = (value) => Number.isNaN(toDate(value).getTime()) ? "Date unavailable" : dateFmt.format(toDate(value))
 
 export const getUniqueOptions = (jobs, key) => {
-  return [...new Set(jobs.map((job) => job[key]))].sort((a, b) => a.localeCompare(b))
+  return [...new Set(jobs.map((job) => job[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b))
 }
 
 export const applyFilters = (jobs, filters) => {
@@ -17,10 +17,11 @@ export const applyFilters = (jobs, filters) => {
     const keyword = filters.keyword.trim().toLowerCase()
     const keywordMatch =
       !keyword ||
-      job.title.toLowerCase().includes(keyword) ||
-      job.organization.toLowerCase().includes(keyword) ||
-      job.summary.toLowerCase().includes(keyword) ||
-      job.category.toLowerCase().includes(keyword) ||
+      (job.title || '').toLowerCase().includes(keyword) ||
+      (job.organization || '').toLowerCase().includes(keyword) ||
+      (job.summary || '').toLowerCase().includes(keyword) ||
+      (job.category || '').toLowerCase().includes(keyword) ||
+      (job.city || '').toLowerCase().includes(keyword) ||
       (job.province || '').toLowerCase().includes(keyword) ||
       (job.country || '').toLowerCase().includes(keyword) ||
       (job.employmentType || '').toLowerCase().includes(keyword) ||
