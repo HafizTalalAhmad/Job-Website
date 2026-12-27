@@ -1,4 +1,4 @@
-# Pakistan Jobs Hub
+# Pakistan Jobs Service Board
 
 Pakistan Jobs Hub is a responsive job portal for discovering government and private job opportunities across Pakistan. It provides searchable listings, organization and taxonomy pages, job posters, archives, blog content, and a protected admin area for managing jobs and subscribers.
 
