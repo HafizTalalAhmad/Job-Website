@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { jobs as seedJobs } from '../data/jobs'
+import { isLocalDemo } from '../lib/supabaseAuth'
 import {
   createPublicJob,
   deletePublicJob,
@@ -47,7 +48,7 @@ function JobsProvider({ children }) {
     }
   }, [])
 
-  const allJobs = useMemo(() => dedupeJobs([...seedJobs, ...publicJobs]), [publicJobs])
+  const allJobs = useMemo(() => dedupeJobs([...(isLocalDemo ? seedJobs : []), ...publicJobs]), [publicJobs])
   const jobs = useMemo(() => allJobs.filter((job) => !job.isArchived), [allJobs])
   const archivedJobs = useMemo(() => allJobs.filter((job) => job.isArchived), [allJobs])
 

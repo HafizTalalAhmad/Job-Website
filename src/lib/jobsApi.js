@@ -1,4 +1,4 @@
-import { getAdminAccessToken } from './supabaseAuth'
+import { getAdminAccessToken, isLocalDemo } from './supabaseAuth'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -27,6 +27,29 @@ const hasSupabaseConfig = Boolean(
   !isPlaceholder(SUPABASE_ANON_KEY)
 )
 
+function requireLocalDemo() {
+  if (!isLocalDemo) throw new Error('The website database is not configured. Please try again later.')
+}
+
+const POSTER_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }
+const MAX_POSTER_BYTES = 5 * 1024 * 1024
+
+function validatePosterFile(file) {
+  if (!file || !POSTER_TYPES[file.type] || file.size <= 0 || file.size > MAX_POSTER_BYTES) {
+    throw new Error('Choose a JPEG, PNG, WebP or GIF image of no more than 5 MB.')
+  }
+}
+
+function validateHttpUrl(value) {
+  try {
+    const url = new URL(value)
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) throw new Error()
+    return url.href
+  } catch {
+    throw new Error('Enter a valid HTTP or HTTPS application URL.')
+  }
+}
+
 function headers() {
   return {
     apikey: SUPABASE_ANON_KEY,
@@ -35,8 +58,8 @@ function headers() {
   }
 }
 
-function protectedHeaders() {
-  const accessToken = getAdminAccessToken()
+async function protectedHeaders() {
+  const accessToken = await getAdminAccessToken()
   if (!accessToken) {
     throw new Error('Admin login required. Sign in to continue.')
   }
@@ -166,10 +189,11 @@ function mapInputToLocalJob(jobInput) {
   }
 }
 
-async function uploadPosterImage(file, existingPath = '') {
-  if (!file) return { posterImage: '', posterPath: existingPath || '' }
+async function uploadPosterImage(file) {
+  validatePosterFile(file)
 
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     return new Promise((resolve, reject) => {
       const reader = new FileReader()
       reader.onload = () => resolve({ posterImage: reader.result || '', posterPath: '' })
@@ -178,14 +202,14 @@ async function uploadPosterImage(file, existingPath = '') {
     })
   }
 
-  const extension = file.name.includes('.') ? file.name.split('.').pop() : 'jpg'
-  const path = `posters/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${extension}`
+  const extension = POSTER_TYPES[file.type]
+  const path = `posters/${crypto.randomUUID()}.${extension}`
   const uploadResponse = await fetch(
     `${SUPABASE_URL}/storage/v1/object/${SUPABASE_POSTER_BUCKET}/${path}`,
     {
       method: 'POST',
       headers: {
-        ...protectedHeaders(),
+        ...(await protectedHeaders()),
         'Content-Type': file.type || 'application/octet-stream',
         'x-upsert': 'false'
       },
@@ -196,10 +220,6 @@ async function uploadPosterImage(file, existingPath = '') {
   if (!uploadResponse.ok) {
     const message = await uploadResponse.text()
     throw new Error(message || `Failed to upload poster image: ${uploadResponse.status}`)
-  }
-
-  if (existingPath) {
-    await deletePosterImage(existingPath).catch(() => {})
   }
 
   return {
@@ -215,8 +235,8 @@ async function deletePosterImage(path) {
     `${SUPABASE_URL}/storage/v1/object/${SUPABASE_POSTER_BUCKET}`,
     {
       method: 'DELETE',
-      headers: protectedHeaders(),
-      body: JSON.stringify([path])
+      headers: await protectedHeaders(),
+      body: JSON.stringify({ prefixes: [path] })
     }
   )
 
@@ -228,8 +248,28 @@ async function deletePosterImage(path) {
   return true
 }
 
+// Never remove a poster until the database change succeeds, and never
+// delete a poster still referenced by another job.
+async function cleanupUnreferencedPoster(path) {
+  if (!path) return
+  try {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/jobs_public?select=id&poster_path=eq.${encodeURIComponent(path)}&limit=1`,
+      { headers: await protectedHeaders() }
+    )
+    if (!response.ok) throw new Error('Unable to verify poster references.')
+    const rows = await response.json()
+    if (rows.length === 0) await deletePosterImage(path)
+  } catch {
+    console.warn('Poster cleanup deferred; the saved job has not been reverted.')
+  }
+}
+
 async function fetchPublicJobs() {
-  if (!hasSupabaseConfig) return readLocalJobs()
+  if (!hasSupabaseConfig) {
+    requireLocalDemo()
+    return readLocalJobs()
+  }
 
   const response = await fetch(
     `${SUPABASE_URL}/rest/v1/jobs_public?select=*&order=post_date.desc`,
@@ -245,7 +285,9 @@ async function fetchPublicJobs() {
 }
 
 async function createPublicJob(jobInput) {
+  jobInput = { ...jobInput, applyLink: validateHttpUrl(jobInput.applyLink) }
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     const localJob = mapInputToLocalJob(jobInput)
     const existingJobs = readLocalJobs()
     writeLocalJobs([localJob, ...existingJobs])
@@ -256,7 +298,7 @@ async function createPublicJob(jobInput) {
   const jobPositions = normalizeRequirements(jobInput.jobPositions || jobInput.requirements)
   const poster =
     jobInput.posterFile
-      ? await uploadPosterImage(jobInput.posterFile, '')
+      ? await uploadPosterImage(jobInput.posterFile)
       : { posterImage: jobInput.posterImage || '', posterPath: jobInput.posterPath || '' }
   const payload = {
     title: jobInput.title,
@@ -290,7 +332,7 @@ async function createPublicJob(jobInput) {
     {
       method: 'POST',
       headers: {
-        ...protectedHeaders(),
+        ...(await protectedHeaders()),
         Prefer: 'return=representation'
       },
       body: JSON.stringify(payload)
@@ -299,15 +341,19 @@ async function createPublicJob(jobInput) {
 
   if (!response.ok) {
     const message = await response.text()
+    if (jobInput.posterFile) await cleanupUnreferencedPoster(poster.posterPath)
     throw new Error(message || `Failed to create job: ${response.status}`)
   }
 
   const rows = await response.json()
+  if (rows.length !== 1) throw new Error('Job creation was not confirmed.')
   return mapRowToJob(rows[0])
 }
 
 async function updatePublicJob(jobId, jobInput) {
+  jobInput = { ...jobInput, applyLink: validateHttpUrl(jobInput.applyLink) }
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     const existingJobs = readLocalJobs()
     const updatedJobs = existingJobs.map((job) => {
       if (job.id !== jobId) return job
@@ -318,11 +364,20 @@ async function updatePublicJob(jobId, jobInput) {
     return updatedJobs.find((job) => job.id === jobId)
   }
 
+  const lookup = await fetch(
+    `${SUPABASE_URL}/rest/v1/jobs_public?select=poster_path&id=eq.${encodeURIComponent(jobId)}&limit=1`,
+    { headers: await protectedHeaders() }
+  )
+  if (!lookup.ok) throw new Error('Unable to verify the existing job.')
+  const existing = (await lookup.json())[0]
+  if (!existing) throw new Error('Job no longer exists or you are not authorized.')
+  const oldPosterPath = existing.poster_path || ''
+
   const requirements = normalizeRequirements(jobInput.requirements)
   const jobPositions = normalizeRequirements(jobInput.jobPositions || jobInput.requirements)
   const poster =
     jobInput.posterFile
-      ? await uploadPosterImage(jobInput.posterFile, jobInput.posterPath || '')
+      ? await uploadPosterImage(jobInput.posterFile)
       : { posterImage: jobInput.posterImage || '', posterPath: jobInput.posterPath || '' }
   const payload = {
     title: jobInput.title,
@@ -356,7 +411,7 @@ async function updatePublicJob(jobId, jobInput) {
     {
       method: 'PATCH',
       headers: {
-        ...protectedHeaders(),
+        ...(await protectedHeaders()),
         Prefer: 'return=representation'
       },
       body: JSON.stringify(payload)
@@ -365,52 +420,58 @@ async function updatePublicJob(jobId, jobInput) {
 
   if (!response.ok) {
     const message = await response.text()
+    if (jobInput.posterFile) await cleanupUnreferencedPoster(poster.posterPath)
     throw new Error(message || `Failed to update job: ${response.status}`)
   }
 
   const rows = await response.json()
+  if (rows.length !== 1) {
+    if (jobInput.posterFile) await cleanupUnreferencedPoster(poster.posterPath)
+    throw new Error('Job update was not confirmed.')
+  }
+  if (oldPosterPath && oldPosterPath !== poster.posterPath) await cleanupUnreferencedPoster(oldPosterPath)
   return mapRowToJob(rows[0])
 }
 
 async function deletePublicJob(jobId) {
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     const existingJobs = readLocalJobs()
     writeLocalJobs(existingJobs.filter((job) => job.id !== jobId))
     return true
   }
 
-  const lookupResponse = await fetch(
-    `${SUPABASE_URL}/rest/v1/jobs_public?select=poster_path&id=eq.${encodeURIComponent(jobId)}&limit=1`,
-    { headers: protectedHeaders() }
-  )
-  if (lookupResponse.ok) {
-    const rows = await lookupResponse.json()
-    if (rows[0]?.poster_path) {
-      await deletePosterImage(rows[0].poster_path).catch(() => {})
-    }
-  }
-
   const response = await fetch(
-    `${SUPABASE_URL}/rest/v1/jobs_public?id=eq.${encodeURIComponent(jobId)}`,
+    `${SUPABASE_URL}/rest/v1/jobs_public?id=eq.${encodeURIComponent(jobId)}&select=id,poster_path`,
     {
       method: 'DELETE',
       headers: {
-        ...headers(),
-        Prefer: 'return=minimal'
+        ...(await protectedHeaders()),
+        Prefer: 'return=representation'
       }
     }
   )
-
-  if (!response.ok) {
-    const message = await response.text()
-    throw new Error(message || `Failed to delete job: ${response.status}`)
-  }
-
+  if (!response.ok) throw new Error(`Failed to delete job: ${response.status}`)
+  const rows = await response.json()
+  if (rows.length !== 1) throw new Error('Job deletion was not confirmed.')
+  await cleanupUnreferencedPoster(rows[0].poster_path)
   return true
 }
 
 async function createContactMessage(contactInput) {
+  contactInput = {
+    fullName: String(contactInput.fullName || '').trim(),
+    email: String(contactInput.email || '').trim().toLowerCase(),
+    subject: String(contactInput.subject || '').trim(),
+    message: String(contactInput.message || '').trim()
+  }
+  if (!contactInput.fullName || contactInput.fullName.length > 120 ||
+      !validEmail(contactInput.email) || !contactInput.subject || contactInput.subject.length > 200 ||
+      !contactInput.message || contactInput.message.length > 5000) {
+    throw new Error('Enter a valid name, email, subject and message (up to 5,000 characters).')
+  }
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     const existing = readLocalCollection(LOCAL_CONTACTS_KEY)
     const localRow = mapContactRow({
       id: `contact-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -438,21 +499,16 @@ async function createContactMessage(contactInput) {
     `${SUPABASE_URL}/rest/v1/contact_messages`,
     {
       method: 'POST',
-      headers: {
-        ...protectedHeaders(),
-        Prefer: 'return=representation'
-      },
+      headers: { ...headers(), Prefer: 'return=minimal' },
       body: JSON.stringify(payload)
     }
   )
+  if (!response.ok) throw new Error('Unable to submit your message right now.')
+  return true
+}
 
-  if (!response.ok) {
-    const message = await response.text()
-    throw new Error(message || `Failed to submit contact message: ${response.status}`)
-  }
-
-  const rows = await response.json()
-  return rows[0]
+function validEmail(value) {
+  return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
 
 function mapContactRow(row) {
@@ -471,12 +527,13 @@ function mapContactRow(row) {
 
 async function fetchContactMessages() {
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     return readLocalCollection(LOCAL_CONTACTS_KEY)
   }
 
   const response = await fetch(
     `${SUPABASE_URL}/rest/v1/contact_messages?select=*&order=created_at.desc`,
-    { headers: protectedHeaders() }
+    { headers: await protectedHeaders() }
   )
 
   if (!response.ok) {
@@ -490,6 +547,7 @@ async function fetchContactMessages() {
 
 async function updateContactMessage(messageId, patchInput) {
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     const existing = readLocalCollection(LOCAL_CONTACTS_KEY)
     const updatedRows = existing.map((row) => {
       if (row.id !== messageId) return row
@@ -514,7 +572,7 @@ async function updateContactMessage(messageId, patchInput) {
     {
       method: 'PATCH',
       headers: {
-        ...protectedHeaders(),
+        ...(await protectedHeaders()),
         Prefer: 'return=representation'
       },
       body: JSON.stringify(payload)
@@ -527,11 +585,13 @@ async function updateContactMessage(messageId, patchInput) {
   }
 
   const rows = await response.json()
+  if (rows.length !== 1) throw new Error('Message update was not confirmed.')
   return mapContactRow(rows[0])
 }
 
 async function deleteContactMessage(messageId) {
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     const existing = readLocalCollection(LOCAL_CONTACTS_KEY)
     writeLocalCollection(
       LOCAL_CONTACTS_KEY,
@@ -545,8 +605,8 @@ async function deleteContactMessage(messageId) {
     {
       method: 'DELETE',
       headers: {
-        ...protectedHeaders(),
-        Prefer: 'return=minimal'
+        ...(await protectedHeaders()),
+        Prefer: 'return=representation'
       }
     }
   )
@@ -556,6 +616,8 @@ async function deleteContactMessage(messageId) {
     throw new Error(message || `Failed to delete contact message: ${response.status}`)
   }
 
+  const rows = await response.json()
+  if (rows.length !== 1) throw new Error('Message deletion was not confirmed.')
   return true
 }
 
@@ -572,12 +634,13 @@ function mapSubscriberRow(row) {
 
 async function fetchSubscribers() {
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     return readLocalCollection(LOCAL_SUBSCRIBERS_KEY)
   }
 
   const response = await fetch(
     `${SUPABASE_URL}/rest/v1/subscribers?select=*&order=created_at.desc`,
-    { headers: protectedHeaders() }
+    { headers: await protectedHeaders() }
   )
 
   if (!response.ok) {
@@ -591,11 +654,12 @@ async function fetchSubscribers() {
 
 async function createSubscriber(subscriberInput) {
   const normalizedEmail = String(subscriberInput.email || '').trim().toLowerCase()
-  if (!normalizedEmail) {
-    throw new Error('Email is required.')
+  if (!validEmail(normalizedEmail)) {
+    throw new Error('A valid email is required.')
   }
 
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     const existing = readLocalCollection(LOCAL_SUBSCRIBERS_KEY)
     const matched = existing.find((row) => row.email.toLowerCase() === normalizedEmail)
     if (matched) {
@@ -622,38 +686,21 @@ async function createSubscriber(subscriberInput) {
     return localRow
   }
 
-  const payload = {
-    email: normalizedEmail,
-    is_active: true,
-    source: subscriberInput.source || 'website'
-  }
-
   const response = await fetch(
-    `${SUPABASE_URL}/rest/v1/subscribers`,
+    `${SUPABASE_URL}/rest/v1/rpc/subscribe_to_job_alerts`,
     {
       method: 'POST',
-      headers: {
-        ...headers(),
-        Prefer: 'return=representation'
-      },
-      body: JSON.stringify(payload)
+      headers: { ...headers(), Prefer: 'return=minimal' },
+      body: JSON.stringify({ p_email: normalizedEmail, p_source: subscriberInput.source || 'website' })
     }
   )
-
-  if (!response.ok) {
-    const message = await response.text()
-    if (message.toLowerCase().includes('duplicate') || message.toLowerCase().includes('unique')) {
-      throw new Error('This email is already subscribed.')
-    }
-    throw new Error(message || `Failed to create subscriber: ${response.status}`)
-  }
-
-  const rows = await response.json()
-  return mapSubscriberRow(rows[0])
+  if (!response.ok) throw new Error('Unable to save subscription right now.')
+  return true
 }
 
 async function updateSubscriber(subscriberId, patchInput) {
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     const existing = readLocalCollection(LOCAL_SUBSCRIBERS_KEY)
     const updatedRows = existing.map((row) => {
       if (row.id !== subscriberId) return row
@@ -679,7 +726,7 @@ async function updateSubscriber(subscriberId, patchInput) {
     {
       method: 'PATCH',
       headers: {
-        ...protectedHeaders(),
+        ...(await protectedHeaders()),
         Prefer: 'return=representation'
       },
       body: JSON.stringify(payload)
@@ -692,11 +739,13 @@ async function updateSubscriber(subscriberId, patchInput) {
   }
 
   const rows = await response.json()
+  if (rows.length !== 1) throw new Error('Subscriber update was not confirmed.')
   return mapSubscriberRow(rows[0])
 }
 
 async function deleteSubscriber(subscriberId) {
   if (!hasSupabaseConfig) {
+    requireLocalDemo()
     const existing = readLocalCollection(LOCAL_SUBSCRIBERS_KEY)
     writeLocalCollection(
       LOCAL_SUBSCRIBERS_KEY,
@@ -710,8 +759,8 @@ async function deleteSubscriber(subscriberId) {
     {
       method: 'DELETE',
       headers: {
-        ...protectedHeaders(),
-        Prefer: 'return=minimal'
+        ...(await protectedHeaders()),
+        Prefer: 'return=representation'
       }
     }
   )
@@ -721,13 +770,15 @@ async function deleteSubscriber(subscriberId) {
     throw new Error(message || `Failed to delete subscriber: ${response.status}`)
   }
 
+  const rows = await response.json()
+  if (rows.length !== 1) throw new Error('Subscriber deletion was not confirmed.')
   return true
 }
 
 async function triggerJobAlert(job) {
   if (!hasSupabaseConfig) return false
-  const accessToken = getAdminAccessToken()
-  if (!accessToken) return false
+  const accessToken = await getAdminAccessToken()
+  if (!accessToken) throw new Error('Administrator session expired before the alert could be sent.')
 
   const response = await fetch(`${SUPABASE_URL}/functions/v1/send-job-alert`, {
     method: 'POST',
@@ -736,19 +787,19 @@ async function triggerJobAlert(job) {
       Authorization: `Bearer ${accessToken}`,
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify({ job })
+    body: JSON.stringify({ jobId: job.id })
   })
 
   if (!response.ok) {
-    const message = await response.text()
-    throw new Error(message || `Failed to trigger job alert: ${response.status}`)
+    throw new Error('Job saved, but its email alert could not be confirmed.')
   }
 
-  return true
+  return response.json()
 }
 
 export {
   hasSupabaseConfig,
+  validatePosterFile,
   fetchPublicJobs,
   createPublicJob,
   updatePublicJob,

@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Breadcrumbs from '../components/Breadcrumbs'
 import { useJobs } from '../context/JobsContext'
-import { deleteContactMessage, deleteSubscriber, fetchContactMessages, fetchSubscribers, triggerJobAlert, updateContactMessage, updateSubscriber } from '../lib/jobsApi'
-import { fetchCurrentAdmin, hasSupabaseAuthConfig, loginAdmin, logoutAdmin } from '../lib/supabaseAuth'
+import { deleteContactMessage, deleteSubscriber, fetchContactMessages, fetchSubscribers, triggerJobAlert, updateContactMessage, updateSubscriber, validatePosterFile } from '../lib/jobsApi'
+import { fetchCurrentAdmin, hasSupabaseAuthConfig, isLocalDemo, loginAdmin, logoutAdmin } from '../lib/supabaseAuth'
 import { departmentDirectory } from '../data/departments'
 
 const defaultCityRecords = [
@@ -270,7 +270,7 @@ function parseImportBoolean(value) {
 }
 
 function PostJobPage() {
-  const ADMIN_PASSCODE = import.meta.env.VITE_ADMIN_PASSCODE
+  const ADMIN_PASSCODE = isLocalDemo ? import.meta.env.VITE_ADMIN_PASSCODE : ''
   const navigate = useNavigate()
   const { publicJobs, addJob, editJob, removeJob, hasSupabaseConfig } = useJobs()
   const [form, setForm] = useState(initialState)
@@ -376,7 +376,7 @@ function PostJobPage() {
   const [adminEmail, setAdminEmail] = useState('')
   const [adminPassword, setAdminPassword] = useState('')
   const [passcode, setPasscode] = useState('')
-  const [isAuthorized, setIsAuthorized] = useState(!hasSupabaseAuthConfig && sessionStorage.getItem('admin_unlocked') === '1')
+  const [isAuthorized, setIsAuthorized] = useState(isLocalDemo && sessionStorage.getItem('admin_unlocked') === '1')
   const [isCheckingAuth, setIsCheckingAuth] = useState(hasSupabaseAuthConfig)
   const [currentAdmin, setCurrentAdmin] = useState(null)
   const [done, setDone] = useState(false)
@@ -966,8 +966,19 @@ function PostJobPage() {
         posterFile
       }
       const created = isEditMode ? await editJob(editJobId, payload) : await addJob(payload)
-      if (!isEditMode) {
-        triggerJobAlert(created).catch(() => {})
+      // The record is already saved: report alert failure separately rather than
+      // suggesting the administrator should submit the job again.
+      let alertWarning = ''
+      if (!isEditMode && !created.isArchived && created.deadline >= new Date().toISOString().slice(0, 10) &&
+          hasSupabaseConfig) {
+        try {
+          const alert = await triggerJobAlert(created)
+          if (alert?.delivery === 'paused') {
+            alertWarning = 'Job saved. Its email alert is recorded for review; outgoing delivery is paused.'
+          }
+        } catch {
+          alertWarning = 'Job saved, but its email alert could not be confirmed. Review the alert dispatch before sending again.'
+        }
       }
       setLastAction(isEditMode ? 'edit' : 'create')
       setDone(true)
@@ -976,7 +987,8 @@ function PostJobPage() {
       setPositionTitle('')
       setPositionCount('')
       setPosterFile(null)
-      setTimeout(() => navigate(`/job/${created.id}`), 500)
+      if (alertWarning) setError(alertWarning)
+      else setTimeout(() => navigate(`/job/${created.id}`), 500)
     } catch (submitError) {
       setError(submitError.message || 'Unable to post job.')
     } finally {
@@ -987,6 +999,13 @@ function PostJobPage() {
   const onPosterUpload = (event) => {
     const file = event.target.files?.[0]
     if (!file) return
+    try {
+      validatePosterFile(file)
+    } catch (uploadError) {
+      setError(uploadError.message)
+      event.target.value = ''
+      return
+    }
     const reader = new FileReader()
     reader.onload = () => {
       onChange('posterImage', reader.result || '')
@@ -1825,6 +1844,10 @@ function PostJobPage() {
       return
     }
 
+    if (!isLocalDemo) {
+      setError('Administrator authentication is unavailable. Contact the website owner.')
+      return
+    }
     if (!ADMIN_PASSCODE) {
       setError('Set VITE_ADMIN_PASSCODE in your .env file first.')
       return
@@ -1838,12 +1861,12 @@ function PostJobPage() {
     sessionStorage.setItem('admin_unlocked', '1')
   }
 
-  const onLock = () => {
+  const onLock = async () => {
     setIsAuthorized(false)
     setCurrentAdmin(null)
     setAdminPassword('')
     if (hasSupabaseAuthConfig) {
-      logoutAdmin()
+      try { await logoutAdmin() } catch (logoutError) { setError(logoutError.message) }
     } else {
       sessionStorage.removeItem('admin_unlocked')
     }
@@ -1939,6 +1962,9 @@ function PostJobPage() {
         setCurrentAdmin(user)
         setIsAuthorized(Boolean(user))
       })
+      .catch(() => {
+        if (mounted) { setIsAuthorized(false); setError('Unable to verify the admin session. Please sign in again.') }
+      })
       .finally(() => {
         if (!mounted) return
         setIsCheckingAuth(false)
@@ -1976,9 +2002,9 @@ function PostJobPage() {
           <p className="panel-intro">
             {hasSupabaseAuthConfig
               ? 'Sign in with your Supabase admin account to manage jobs, messages, and subscribers.'
-              : 'Enter admin passcode to access job posting form.'}
+              : isLocalDemo ? 'Development demo only. Enter the local passcode.' : 'Administrator authentication is not configured.'}
           </p>
-          <form className="contact-form" onSubmit={onUnlock}>
+          {(hasSupabaseAuthConfig || isLocalDemo) && <form className="contact-form" onSubmit={onUnlock}>
             {hasSupabaseAuthConfig ? (
               <>
                 <input
@@ -2009,7 +2035,7 @@ function PostJobPage() {
                 <button type="submit" className="load-more-btn">Unlock Admin</button>
               </>
             )}
-          </form>
+          </form>}
           {error && <p className="form-error">{error}</p>}
         </section>
       </main>
@@ -2479,7 +2505,7 @@ function PostJobPage() {
           <input type="url" value={form.applyLink} onChange={(e) => onChange('applyLink', e.target.value)} placeholder="Apply Link URL" required />
           <label>
             Job Poster Image
-            <input type="file" accept="image/*" onChange={onPosterUpload} />
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={onPosterUpload} />
           </label>
           {form.posterImage && (
             <div className="admin-poster-preview">
