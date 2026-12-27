@@ -18,3 +18,49 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Build deployable site with public Supabase configuration
+        if: github.event_name == 'pull_request'
+        env:
+          VITE_SUPABASE_URL: https://cjrtfplzbrmfnopsucyg.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqcnRmcGx6YnJtZm5vcHN1Y3lnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM0NjE1NDksImV4cCI6MjA4OTAzNzU0OX0.y0Xi6LEFoBvJyDvF68NCIFphdOtQ8VU5kCA4TSRKlYA
+          VITE_SUPABASE_POSTER_BUCKET: job-posters
+        run: |
+          npm run build
+          printf '%s\n' 'www.pakistanjobservice.com' > dist/CNAME
+          touch dist/.nojekyll
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: phase1-production-dist
+          path: dist
+          include-hidden-files: true
+          retention-days: 3
+  database-authorization:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable_ci_password
+          POSTGRES_DB: jobs_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d jobs_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: disposable_ci_password
+      PGDATABASE: jobs_ci
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply migrations to disposable Postgres and check authorization
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/phase1_ci_fixture.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612270001_phase1_security.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227204349_secure_public_job_views.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/phase1_authorization.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/phase1_ci_writes.sql
