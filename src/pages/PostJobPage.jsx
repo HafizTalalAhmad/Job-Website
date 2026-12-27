@@ -5,6 +5,7 @@ import { useJobs } from '../context/JobsContext'
 import { deleteContactMessage, deleteSubscriber, fetchContactMessages, fetchSubscribers, triggerJobAlert, updateContactMessage, updateSubscriber, validatePosterFile } from '../lib/jobsApi'
 import { fetchCurrentAdmin, hasSupabaseAuthConfig, isLocalDemo, loginAdmin, logoutAdmin } from '../lib/supabaseAuth'
 import { departmentDirectory } from '../data/departments'
+import { jobStatus, publicationError, pakistanToday, statusLabels } from '../utils/jobQuality'
 
 const defaultCityRecords = [
   { name: 'Lahore', province: 'Punjab' },
@@ -272,7 +273,7 @@ function parseImportBoolean(value) {
 function PostJobPage() {
   const ADMIN_PASSCODE = isLocalDemo ? import.meta.env.VITE_ADMIN_PASSCODE : ''
   const navigate = useNavigate()
-  const { publicJobs, addJob, editJob, removeJob, hasSupabaseConfig } = useJobs()
+  const { publicJobs, addJob, editJob, removeJob, hasSupabaseConfig, today } = useJobs()
   const [form, setForm] = useState(initialState)
   const [editJobId, setEditJobId] = useState('')
   const [cityRecords, setCityRecords] = useState(() => {
@@ -594,6 +595,7 @@ function PostJobPage() {
   }, [subscribers, subscriberSearch, subscriberStatusFilter])
 
   const liveJobs = useMemo(() => publicJobs.filter((job) => !job.isArchived), [publicJobs])
+  const activeCount = liveJobs.filter((job) => jobStatus(job, today) === 'open').length
   const archivedJobs = useMemo(() => publicJobs.filter((job) => job.isArchived), [publicJobs])
   const importPreviewRows = useMemo(
     () =>
@@ -829,6 +831,16 @@ function PostJobPage() {
   const onConfirmImport = async () => {
     const rowsToImport = importPreviewRows.filter((row) => !row.isSkipped)
     if (!rowsToImport.length) return
+    const knownJobs = [...publicJobs]
+    for (const row of rowsToImport) {
+      const issue = publicationError(row, knownJobs, pakistanToday())
+      if (issue) { setError(`${row.title}: ${issue}`); return }
+      const existingIndex = row.id ? knownJobs.findIndex((job) => job.id === row.id) : -1
+      if (existingIndex >= 0) knownJobs[existingIndex] = row
+      else knownJobs.push(row)
+    }
+    if (rowsToImport.some((row) => !row.isArchived) &&
+        !window.confirm('Have you checked every active vacancy against its original government or employer notice, confirmed the deadline, and approved publication?')) return
 
     setIsImporting(true)
     setError('')
@@ -957,6 +969,10 @@ function PostJobPage() {
       return
     }
 
+    const issue = publicationError({ ...form, id: editJobId }, publicJobs, pakistanToday())
+    if (issue) { setError(issue); return }
+    if (!form.isArchived && !window.confirm('Have you checked the original official or employer notice, confirmed the application deadline, and approved this vacancy for publication?')) return
+
     setIsSubmitting(true)
     try {
       const isEditMode = Boolean(editJobId)
@@ -969,7 +985,7 @@ function PostJobPage() {
       // The record is already saved: report alert failure separately rather than
       // suggesting the administrator should submit the job again.
       let alertWarning = ''
-      if (!isEditMode && !created.isArchived && created.deadline >= new Date().toISOString().slice(0, 10) &&
+      if (!isEditMode && !created.isArchived && jobStatus(created, pakistanToday()) === 'open' &&
           hasSupabaseConfig) {
         try {
           const alert = await triggerJobAlert(created)
@@ -1816,6 +1832,11 @@ function PostJobPage() {
   }
 
   const onToggleArchive = async (job) => {
+    if (job.isArchived) {
+      const issue = publicationError({ ...job, isArchived: false }, publicJobs, pakistanToday())
+      if (issue) { setError(issue); return }
+      if (!window.confirm('Confirm the original notice and deadline before restoring this vacancy to the live listings.')) return
+    }
     try {
       await editJob(job.id, {
         ...job,
@@ -2502,7 +2523,8 @@ function PostJobPage() {
             rows="4"
           />
           <textarea value={form.applyProcedure} onChange={(e) => onChange('applyProcedure', e.target.value)} placeholder="How to Apply" rows="3" required />
-          <input type="url" value={form.applyLink} onChange={(e) => onChange('applyLink', e.target.value)} placeholder="Apply Link URL" required />
+          <input type="url" value={form.applyLink} onChange={(e) => onChange('applyLink', e.target.value)} placeholder="Original official notice / application URL" required />
+          <p className="panel-intro">Before publishing, verify the original listing, employer, location and closing date. Imported vacancies also require your approval. Email delivery remains paused.</p>
           <label>
             Job Poster Image
             <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={onPosterUpload} />
@@ -2557,20 +2579,21 @@ function PostJobPage() {
 
       <section className="panel">
         <h2 className="panel-title">Manage Posted Jobs</h2>
+        <p className="panel-intro">Expired listings are automatically removed from open jobs. Review and correct suspicious notices before re-publication.</p>
         {!publicJobs.length && <p className="panel-intro">No admin-posted jobs yet.</p>}
 
         {!!liveJobs.length && (
           <>
             <div className="panel-head-row">
-              <h3 className="panel-title admin-subtitle">Live Jobs</h3>
-              <span>{liveJobs.length} live</span>
+              <h3 className="panel-title admin-subtitle">Unarchived jobs</h3>
+              <span>{activeCount} open / {liveJobs.length - activeCount} closed or needing review</span>
             </div>
             <div className="admin-job-list">
               {liveJobs.map((job) => (
                 <article key={job.id} className="admin-job-item">
                   <div>
                     <h3>{job.title}</h3>
-                    <p>{job.organization} | {job.city}, {job.province || '-'}, {job.country || 'In Pakistan'}</p>
+                    <p>{job.organization} | {job.city}, {job.province || '-'}, {job.country || 'In Pakistan'} | {statusLabels[jobStatus(job, today)]}</p>
                   </div>
                   <div className="admin-job-actions">
                     <button type="button" className="action-btn secondary" onClick={() => onEditRow(job)}>Edit</button>
@@ -2596,7 +2619,7 @@ function PostJobPage() {
                 <article key={job.id} className="admin-job-item admin-job-item-archived">
                   <div>
                     <h3>{job.title}</h3>
-                    <p>{job.organization} | {job.city}, {job.province || '-'}, {job.country || 'In Pakistan'}</p>
+                    <p>{job.organization} | {job.city}, {job.province || '-'}, {job.country || 'In Pakistan'} | {statusLabels[jobStatus(job, today)]}</p>
                   </div>
                   <div className="admin-job-actions">
                     <button type="button" className="action-btn secondary" onClick={() => onEditRow(job)}>Edit</button>

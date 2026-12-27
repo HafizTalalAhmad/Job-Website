@@ -9,6 +9,8 @@ import {
   updatePublicJob
 } from '../lib/jobsApi'
 
+import { jobStatus, pakistanToday } from '../utils/jobQuality'
+
 const JobsContext = createContext(null)
 
 function dedupeJobs(allJobs) {
@@ -22,7 +24,15 @@ function dedupeJobs(allJobs) {
 function JobsProvider({ children }) {
   const [publicJobs, setPublicJobs] = useState([])
   const [jobsError, setJobsError] = useState('')
-  const [isLoadingJobs, setIsLoadingJobs] = useState(false)
+  const [isLoadingJobs, setIsLoadingJobs] = useState(true)
+  const [today, setToday] = useState(pakistanToday)
+
+  useEffect(() => {
+    const refresh = () => setToday(pakistanToday())
+    const timer = window.setInterval(refresh, 30000)
+    window.addEventListener('focus', refresh)
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh) }
+  }, [])
 
   useEffect(() => {
     let mounted = true
@@ -49,8 +59,8 @@ function JobsProvider({ children }) {
   }, [])
 
   const allJobs = useMemo(() => dedupeJobs([...(isLocalDemo ? seedJobs : []), ...publicJobs]), [publicJobs])
-  const jobs = useMemo(() => allJobs.filter((job) => !job.isArchived), [allJobs])
-  const archivedJobs = useMemo(() => allJobs.filter((job) => job.isArchived), [allJobs])
+  const jobs = useMemo(() => allJobs.filter((job) => jobStatus(job, today) === 'open'), [allJobs, today])
+  const archivedJobs = useMemo(() => allJobs.filter((job) => ['archived', 'expired'].includes(jobStatus(job, today))), [allJobs, today])
 
   const addJob = async (jobInput) => {
     const created = await createPublicJob(jobInput)
@@ -73,6 +83,7 @@ function JobsProvider({ children }) {
     <JobsContext.Provider
       value={{
         jobs,
+        today,
         allJobs,
         archivedJobs,
         publicJobs,

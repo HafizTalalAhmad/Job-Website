@@ -26,7 +26,7 @@ function ArchivesPage() {
       <Breadcrumbs />
       <section className="panel">
         <h1 className="panel-title">Jobs Archive</h1>
-        <p className="panel-intro">Browse old jobs month by month.</p>
+        <p className="panel-intro">Browse closed or archived vacancies month by month. Applications are no longer promoted.</p>
         <div className="archive-filter-row">
           <label>
             From Date

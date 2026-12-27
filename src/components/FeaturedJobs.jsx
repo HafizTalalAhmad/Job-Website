@@ -10,6 +10,7 @@ function FeaturedJobs({ jobs, className = '' }) {
         <h2 className="panel-title">Featured Jobs</h2>
         <Link to="/jobs/all" className="panel-link">View All</Link>
       </div>
+      {!featured.length && <p className="empty-state">No featured open vacancies.</p>}
       <div className="featured-grid">
         {featured.map((job) => (
           <Link className="featured-card" key={job.id} to={`/job/${job.id}`}>

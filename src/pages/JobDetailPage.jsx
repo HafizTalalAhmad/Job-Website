@@ -3,22 +3,26 @@ import { Link, useParams } from 'react-router-dom'
 import { formatDate } from '../utils/jobs'
 import Breadcrumbs from '../components/Breadcrumbs'
 import { useJobs } from '../context/JobsContext'
+import { jobStatus, safeApplyUrl, statusLabels } from '../utils/jobQuality'
 
 function JobDetailPage() {
-  const { allJobs } = useJobs()
+  const { allJobs, jobs, today, isLoadingJobs, jobsError } = useJobs()
   const { id } = useParams()
   const job = allJobs.find((item) => item.id === id)
 
-  if (!job) {
+  if (!job || jobStatus(job, today) === 'needs-review') {
     return (
       <main className="container page-block">
-        <h1>Job not found</h1>
-        <p>The requested job does not exist in this sample dataset.</p>
+        <h1>{isLoadingJobs ? 'Loading vacancy…' : jobsError ? 'Unable to load vacancy' : 'Vacancy unavailable'}</h1>
+        <p>{isLoadingJobs ? 'Please wait.' : 'This vacancy is not currently available.'}</p>
         <Link to="/" className="action-btn secondary">Back to Home</Link>
       </main>
     )
   }
 
+  const status = jobStatus(job, today)
+  const canApply = status === 'open'
+  const applyUrl = canApply ? safeApplyUrl(job.applyLink) : ''
   const isPrivateJob = job.type === 'private'
   const parentTo = isPrivateJob ? '/jobs/private' : '/jobs/government'
   const parentLabel = isPrivateJob ? 'Private Jobs' : 'Government Jobs'
@@ -30,7 +34,7 @@ function JobDetailPage() {
   const bottomApplyCopy = isPrivateJob
     ? `Please visit the company link below to apply for ${job.organization} ${job.title}:`
     : `Please visit the link given below to Apply Online for ${job.organization} ${job.title}:`
-  const relatedJobs = allJobs
+  const relatedJobs = jobs
     .filter(
       (item) =>
         item.id !== job.id &&
@@ -38,23 +42,20 @@ function JobDetailPage() {
         (item.category === job.category || item.organization === job.organization)
     )
     .slice(0, 4)
-  const otherPrivateJobs = allJobs
+  const otherPrivateJobs = jobs
     .filter((item) => item.id !== job.id && item.type === 'private' && item.organization === job.organization)
     .slice(0, 4)
   const provinceText = job.province || (job.location ? String(job.location).split(',')[0].trim() : '-')
   const countryText = job.country || 'In Pakistan'
-  const posterImage = job.posterImage || `https://placehold.co/800x1100/eef5ee/1a3f24?text=${encodeURIComponent(
-    `${job.organization} Job Poster`
-  )}`
+  const posterImage = job.posterImage || ''
   const currentPageUrl = typeof window !== 'undefined' ? window.location.href : ''
   const shareText = `${job.title} - ${job.organization}`
   const facebookShare = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(currentPageUrl)}`
   const xShare = `https://x.com/intent/tweet?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(currentPageUrl)}`
   const emailShare = `mailto:?subject=${encodeURIComponent(shareText)}&body=${encodeURIComponent(currentPageUrl)}`
   const keywordItems = [
-    'Recent / Upcoming / Fresh / Current / New / Latest',
-    `${job.title} ${new Date(job.postDate).getFullYear()} March Apply Online ${job.organization}`,
-    `Advertisement in Daily ${job.source} Newspaper`,
+    job.title,
+    job.source,
     `${job.organization}`,
     `${job.industry} Sector`,
     `${job.type} jobs in ${job.city}`,
@@ -83,6 +84,7 @@ function JobDetailPage() {
   return (
     <main className="container page-block">
       <Breadcrumbs jobTitle={job.title} parentTo={parentTo} parentLabel={parentLabel} />
+      {!canApply && <section className="panel" role="status"><strong>{statusLabels[status]}</strong><p>This notice is retained for reference only. <Link to="/jobs/all">Browse open vacancies</Link>.</p></section>}
 
       {isPrivateJob ? (
         <article className="job-detail job-detail-private">
@@ -113,11 +115,11 @@ function JobDetailPage() {
                 </ul>
                 <h3 className="private-detail-subhead">Application Process</h3>
                 <p>{job.applyProcedure}</p>
-                <h3 className="private-detail-subhead">Ready to Apply?</h3>
+                {canApply && <><h3 className="private-detail-subhead">Ready to Apply?</h3>
                 <p>
                   If this role aligns with your goals, open the company application link and complete your submission
                   before the deadline.
-                </p>
+                </p></>}
               </section>
             </div>
 
@@ -133,9 +135,7 @@ function JobDetailPage() {
                 </div>
 
                 <div className="detail-actions private-detail-actions">
-                  <a href={job.applyLink} target="_blank" rel="noreferrer" className="action-btn private-apply-main-btn">
-                    {applyButtonLabel}
-                  </a>
+                  {canApply && <a href={applyUrl} target="_blank" rel="noreferrer" className="action-btn private-apply-main-btn">{applyButtonLabel}</a>}
                   <div className="private-side-actions">
                     <button
                       type="button"
@@ -261,7 +261,7 @@ function JobDetailPage() {
               <p><strong>Location:</strong> {job.city}, {provinceText}, {countryText}</p>
 
               <div className="detail-actions">
-                <a href={job.applyLink} target="_blank" rel="noreferrer" className="action-btn">{applyButtonLabel}</a>
+                {canApply && <a href={applyUrl} target="_blank" rel="noreferrer" className="action-btn">{applyButtonLabel}</a>}
                 <Link to={parentTo} className="action-btn secondary">{backButtonLabel}</Link>
               </div>
             </aside>
@@ -271,7 +271,7 @@ function JobDetailPage() {
 
       {!isPrivateJob && (
         <>
-          <section className="panel">
+          {posterImage && <section className="panel">
             <h2 className="panel-title">{posterTitle}</h2>
             <div className="poster-page">
               <p className="poster-note-green">Please click the image to view it in original size.</p>
@@ -292,7 +292,7 @@ function JobDetailPage() {
                 </div>
               </div>
             </div>
-          </section>
+          </section>}
 
           <section className="panel bottom-keywords-panel">
             <p className="bottom-label">Keywords:</p>
@@ -303,13 +303,13 @@ function JobDetailPage() {
             </ul>
           </section>
 
-          <section className="panel bottom-apply-panel">
+          {canApply && <section className="panel bottom-apply-panel">
             <h2>{job.title}</h2>
             <p>{bottomApplyCopy}</p>
             <p>
-              <a href={job.applyLink} target="_blank" rel="noreferrer">{job.applyLink}</a>
+              <a href={applyUrl} target="_blank" rel="noreferrer">{applyUrl}</a>
             </p>
-          </section>
+          </section>}
         </>
       )}
 

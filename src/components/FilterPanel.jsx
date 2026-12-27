@@ -4,6 +4,8 @@ function FilterPanel({ mode, filters, options, onChange, sortBy, onSortChange })
   const setFilter = (key, value) => onChange((prev) => ({ ...prev, [key]: value }))
 
   const config = {
+    all: { key: 'location', label: 'Filter All Jobs by Location', items: options.locations, allLabel: 'All Locations' },
+    private: { key: 'location', label: 'Filter Private Jobs by Location', items: options.locations, allLabel: 'All Locations' },
     date: {
       key: 'postDate',
       label: 'Filter by Date',

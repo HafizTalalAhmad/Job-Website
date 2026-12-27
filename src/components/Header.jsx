@@ -11,7 +11,7 @@ function Header({ theme, onToggleTheme }) {
   const onSearch = (event) => {
     event.preventDefault()
     const q = keyword.trim()
-    navigate(q ? `/?q=${encodeURIComponent(q)}` : '/')
+    navigate(q ? `/jobs/all?q=${encodeURIComponent(q)}` : '/jobs/all')
   }
 
   return (
@@ -19,7 +19,7 @@ function Header({ theme, onToggleTheme }) {
       <div className="container hero-inner">
         <div>
           <h1>Pakistan Jobs Hub</h1>
-          <p className="meta-line">Latest Jobs Update: {latestDate}</p>
+          <p className="meta-line">{latestDate ? `Latest open job posted: ${latestDate}` : 'Browse current vacancies'}</p>
         </div>
         <div className="hero-right">
           <div className="hero-tools">
