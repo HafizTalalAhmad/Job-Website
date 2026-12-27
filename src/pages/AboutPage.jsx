@@ -8,12 +8,10 @@ function AboutPage() {
       <section className="panel about-panel">
         <h1 className="panel-title">About Pakistan Jobs Hub</h1>
         <p>
-          Pakistan Jobs Hub is a modern React job-board reference project inspired by the practical, information-dense
-          structure of traditional newspaper-style job portals.
+          Pakistan Jobs Hub is an independent job information website for government and private sector vacancies in Pakistan.
         </p>
         <p>
-          The app focuses on high readability, quick filtering, and category-first navigation. It uses mock JSON data
-          now and is structured for backend/API integration later.
+          Published listings include employer and application information from vacancy notices. Applicants should confirm requirements and closing dates with the original employer. The website is not a hiring authority.
         </p>
       </section>
     </main>
