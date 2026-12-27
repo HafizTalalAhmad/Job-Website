@@ -60,7 +60,7 @@ jobs:
       - name: Apply migrations to disposable Postgres and check authorization
         run: |
           psql -v ON_ERROR_STOP=1 -f supabase/tests/phase1_ci_fixture.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/202612270001_phase1_security.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227204349_secure_public_job_views.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227210503_phase1_security.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/phase1_authorization.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/phase1_ci_writes.sql
