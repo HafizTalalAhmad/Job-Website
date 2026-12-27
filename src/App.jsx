@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useState } from 'react'
 import { HashRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Header from './components/Header'
 import Navbar from './components/Navbar'
@@ -15,7 +15,7 @@ import BlogPage from './pages/BlogPage'
 import BlogPostPage from './pages/BlogPostPage'
 import TermsPage from './pages/TermsPage'
 import PrivacyPage from './pages/PrivacyPage'
-import PostJobPage from './pages/PostJobPage'
+const PostJobPage = lazy(() => import('./pages/PostJobPage'))
 import NotFoundPage from './pages/NotFoundPage'
 import DepartmentsPage from './pages/DepartmentsPage'
 import DepartmentJobsPage from './pages/DepartmentJobsPage'
@@ -104,7 +104,7 @@ function AppContent() {
               <Route path="/jobs/newspaper" element={<TaxonomyDirectoryPage mode="newspaper" />} />
               <Route path="/jobs/newspaper/:value" element={<TaxonomyJobsPage mode="newspaper" />} />
               <Route path="/job/:id" element={<JobDetailPage />} />
-              <Route path="/admin" element={<PostJobPage />} />
+              <Route path="/admin" element={<Suspense fallback={<main className="container page-block" role="status">Loading administrator portal…</main>}><PostJobPage /></Suspense>} />
               <Route path="/archives" element={<ArchivesPage />} />
               <Route path="/blog" element={<BlogPage />} />
               <Route path="/blog/:id" element={<BlogPostPage />} />
@@ -125,10 +125,7 @@ function AppContent() {
             {location.pathname !== '/admin' && (
               <section className="disclaimer-strip">
                 <p>
-                  The newspaper ads provided by Pakistan Jobs Hub are collected from Pakistan&apos;s leading newspapers like Daily
-                  Jang, Express, Nawai-i-Waqt, The News, Dawn and The Nation. Our aim is to facilitate job seekers from various
-                  cities of Pakistan by providing all job advertisements on a single website. This is done as a public service in
-                  good faith and we are not responsible for any incorrect, misrepresented or misleading advertisement.
+                  Pakistan Jobs Hub provides vacancy information for job seekers. Always verify the original employer notice, eligibility and closing date before applying. Pakistan Jobs Hub is not the hiring authority.
                 </p>
               </section>
             )}

@@ -33,13 +33,14 @@ function Footer() {
         <section className="footer-brand">
           <span className="footer-kicker">Pakistan Government Jobs Portal</span>
           <h3>Pakistan Jobs Hub</h3>
-          <p>Daily jobs from newspapers, organizations, and public/private sectors in Pakistan.</p>
+          <p>Browse published government and private sector vacancies in Pakistan.</p>
           <SocialButtons className="footer-social-buttons" />
         </section>
 
         <section className="footer-links">
           <h4>Quick Links</h4>
           <ul>
+            <li><a href="/vacancies/">Vacancy index</a></li>
             <li><Link to="/jobs/date">Jobs by Date</Link></li>
             <li><Link to="/jobs/government">Government Jobs</Link></li>
             <li><Link to="/jobs/location">Jobs by Location</Link></li>
@@ -63,7 +64,7 @@ function Footer() {
 
         <section className="footer-subscribe">
           <h4>Subscribe For Alerts</h4>
-          <p>Get latest jobs by email.</p>
+          <p>Email alerts are paused. Register interest for future updates.</p>
           <form onSubmit={onSubmit}>
             <input
               type="email"
@@ -74,7 +75,7 @@ function Footer() {
             />
             <button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving...' : 'Subscribe'}</button>
           </form>
-          {done && <span>Subscription successful.</span>}
+          {done && <span>Interest registered. Email alerts remain paused.</span>}
           {error && <span className="form-error">{error}</span>}
         </section>
       </div>

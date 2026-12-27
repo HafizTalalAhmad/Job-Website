@@ -26,6 +26,7 @@ jobs:
           VITE_SUPABASE_POSTER_BUCKET: job-posters
         run: |
           npm run build
+          node scripts/build-seo.mjs
           printf '%s\n' 'www.pakistanjobservice.com' > dist/CNAME
           touch dist/.nojekyll
       - uses: actions/upload-artifact@v4

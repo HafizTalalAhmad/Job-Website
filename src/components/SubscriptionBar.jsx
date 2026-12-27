@@ -28,8 +28,8 @@ function SubscriptionBar() {
     <section className="subscription-wrap">
       <div className="container subscription-inner">
         <div>
-          <h3>Get Latest Jobs by Email</h3>
-          <p>Subscribe to receive daily job alerts in your inbox.</p>
+          <h3>Register for future job alerts</h3>
+          <p>Email alerts are currently paused. You can register your interest for future updates.</p>
         </div>
         <form onSubmit={onSubmit} className="subscription-form">
           <input
@@ -42,7 +42,7 @@ function SubscriptionBar() {
           />
           <button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving...' : 'Subscribe'}</button>
         </form>
-        {done && <span className="subscribed-msg">Subscribed successfully.</span>}
+        {done && <span className="subscribed-msg">Interest registered. Email alerts remain paused.</span>}
         {error && <span className="form-error">{error}</span>}
       </div>
     </section>

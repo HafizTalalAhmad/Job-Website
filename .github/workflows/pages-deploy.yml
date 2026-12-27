@@ -3,7 +3,8 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/pages-deploy.yml']
+  schedule:
+    - cron: '23 */6 * * *'
 permissions:
   contents: read
 concurrency:
@@ -27,8 +28,11 @@ jobs:
           VITE_SUPABASE_URL: https://cjrtfplzbrmfnopsucyg.supabase.co
           VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqcnRmcGx6YnJtZm5vcHN1Y3lnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM0NjE1NDksImV4cCI6MjA4OTAzNzU0OX0.y0Xi6LEFoBvJyDvF68NCIFphdOtQ8VU5kCA4TSRKlYA
           VITE_SUPABASE_POSTER_BUCKET: job-posters
+          ADSENSE_PUBLISHER_ID: ${{ vars.ADSENSE_PUBLISHER_ID }}
         run: |
           npm run build
+          node scripts/build-seo.mjs
+          printf '%s\n' 'www.pakistanjobservice.com' > dist/CNAME
           touch dist/.nojekyll
           printf '%s\n' "Build: $GITHUB_SHA" > dist/phase1-release.txt
       - uses: actions/upload-pages-artifact@v3

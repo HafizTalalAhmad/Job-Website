@@ -60,7 +60,7 @@ function ContactPage() {
       <section className="panel contact-modern">
         <div className="contact-left">
           <h1 className="panel-title">Contact Us</h1>
-          <p className="panel-intro">Send your query regarding jobs, posting issues, or suggestions.</p>
+          <p className="panel-intro">Send your query regarding jobs, posting issues, sponsorship enquiries or suggestions.</p>
           <form className="contact-form" onSubmit={handleSubmit}>
             <input
               type="text"
@@ -104,15 +104,14 @@ function ContactPage() {
 
         <aside className="contact-right">
           <h3>Contact Information</h3>
-          <p>Email: support@pakistanjobshub.com</p>
-          <p>Timing: Monday - Saturday</p>
-          <p>Response: Within 24-48 hours</p>
+          <p>Please use the contact form to reach the site administrator.</p>
 
           <h4>Follow Us</h4>
           <SocialButtons className="contact-socials" />
 
           <div className="contact-subscribe">
-            <h4>Subscribe For Job Alerts</h4>
+            <h4>Register for future job alerts</h4>
+            <p>Email alerts are currently paused.</p>
             <form onSubmit={handleSubscribe}>
               <input
                 type="email"
@@ -124,7 +123,7 @@ function ContactPage() {
               />
               <button type="submit" disabled={isSubscribing}>{isSubscribing ? 'Saving...' : 'Subscribe'}</button>
             </form>
-            {subscribed && <p>Subscribed successfully.</p>}
+            {subscribed && <p>Interest registered. Email alerts remain paused.</p>}
             {subscribeError && <p className="form-error">{subscribeError}</p>}
           </div>
         </aside>
