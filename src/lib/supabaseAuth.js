@@ -15,9 +15,17 @@ const hasSupabaseAuthConfig = Boolean(
 const isLocalDemo = !hasSupabaseAuthConfig && import.meta.env.DEV === true &&
   import.meta.env.VITE_ENABLE_LOCAL_DEMO === 'true'
 
-// Only app_metadata may be set by a trusted administrator. Never trust user_metadata.
-function isJobsAdmin(user) {
-  return user?.app_metadata?.jobs_admin === true
+// The deployed database already has an administrator allowlist. Query the
+// authenticated user's own row under RLS, not any JWT/browser metadata.
+async function isJobsAdmin(user, accessToken) {
+  if (!user?.id || !accessToken) return false
+  const response = await fetch(
+    `${SUPABASE_URL}/rest/v1/admin_users?select=user_id&user_id=eq.${encodeURIComponent(user.id)}&limit=1`,
+    { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` } }
+  )
+  if (!response.ok) return false
+  const rows = await response.json()
+  return Array.isArray(rows) && rows.length === 1 && rows[0]?.user_id === user.id
 }
 
 function getStoredAdminSession() {
@@ -25,7 +33,7 @@ function getStoredAdminSession() {
     // Do not leave the previous release's persistent JWT in localStorage.
     localStorage.removeItem(ADMIN_SESSION_KEY)
     const session = JSON.parse(sessionStorage.getItem(ADMIN_SESSION_KEY) || 'null')
-    return isJobsAdmin(session?.user) ? session : null
+    return session?.user?.id && session.access_token ? session : null
   } catch {
     return null
   }
@@ -51,7 +59,7 @@ async function requestSession(grant, body) {
   })
   if (!response.ok) throw new Error('Admin authentication failed. Please sign in again.')
   const session = await response.json()
-  if (!session.access_token || !isJobsAdmin(session.user)) {
+  if (!session.access_token || !(await isJobsAdmin(session.user, session.access_token))) {
     clearStoredAdminSession()
     throw new Error('This account is not authorized to administer Pakistan Jobs Hub.')
   }
@@ -108,7 +116,7 @@ async function fetchCurrentAdmin() {
     return null
   }
   const user = await response.json()
-  if (!isJobsAdmin(user)) {
+  if (!(await isJobsAdmin(user, token))) {
     clearStoredAdminSession()
     return null
   }

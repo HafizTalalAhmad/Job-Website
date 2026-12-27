@@ -25,9 +25,18 @@ export async function requireJobsAdmin(request: Request) {
   const url = Deno.env.get('SUPABASE_URL')
   const key = Deno.env.get('SUPABASE_ANON_KEY')
   if (!token || !url || !key) return false
-  const auth = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+  const auth = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { headers: { Authorization: `Bearer ${token}` } }
+  })
   const { data, error } = await auth.auth.getUser(token)
-  return !error && data.user?.app_metadata?.jobs_admin === true
+  if (error || !data.user?.id) return false
+  // This request carries the caller's verified JWT, so the existing
+  // self-read allowlist policy applies. No service role or user-editable
+  // metadata is used to decide whether this caller is an administrator.
+  const { data: member, error: membershipError } = await auth.from('admin_users')
+    .select('user_id').eq('user_id', data.user.id).maybeSingle()
+  return !membershipError && member?.user_id === data.user.id
 }
 
 export function validCronSecret(request: Request) {

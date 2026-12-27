@@ -8,8 +8,8 @@ const authSource = await readFile(new URL('../src/lib/supabaseAuth.js', import.m
 const apiSource = await readFile(new URL('../src/lib/jobsApi.js', import.meta.url), 'utf8')
 const env = { VITE_SUPABASE_URL: 'https://test.invalid', VITE_SUPABASE_ANON_KEY: 'anon-test', DEV: false }
 const key = 'jobs_hub_admin_session'
-const citizen = { id: 'ordinary', app_metadata: {}, user_metadata: { jobs_admin: true } }
-const admin = { id: 'admin', app_metadata: { jobs_admin: true } }
+const citizen = { id: 'ordinary', app_metadata: { jobs_admin: true }, user_metadata: { jobs_admin: true } }
+const admin = { id: 'admin', app_metadata: {} }
 const session = (user = admin, expiry = Date.now() / 1000 + 3600) => ({
   access_token: 'admin-token', refresh_token: 'refresh-token', expires_at: expiry, user
 })
@@ -88,39 +88,51 @@ test('demo fallback requires explicit development-only opt-in', async () => {
   assert.equal(local.email, contact.email)
 })
 
-test('login rejects regular accounts even if editable user metadata claims admin', async () => {
-  const { auth, sessionStorage } = await harness({ handle: () => response(session(citizen)) })
+test('login rejects non-members even if user or app metadata claims admin', async () => {
+  const { auth, sessionStorage } = await harness({ handle: (call) => call.url.includes('/admin_users?') ? response([]) : response(session(citizen)) })
   await assert.rejects(auth.loginAdmin('test@example.invalid', 'fake-password'), /not authorized/)
   assert.equal(sessionStorage.getItem(key), null)
 })
 
 test('trusted admin session is stored, and logout revokes it locally and on server', async () => {
   const { auth, calls, sessionStorage } = await harness({
-    handle: (call) => call.url.includes('/logout') ? response(null, 204) : response(session())
+    handle: (call) => call.url.includes('/logout') ? response(null, 204) : call.url.includes('/admin_users?') ? response([{ user_id: admin.id }]) : response(session())
   })
   await auth.loginAdmin('admin@example.invalid', 'fake-password')
   assert.equal(await auth.getAdminAccessToken(), 'admin-token')
   await auth.logoutAdmin()
   assert.equal(sessionStorage.getItem(key), null)
-  assert.match(calls[1].url, /logout/)
+  assert.match(calls[1].url, /admin_users/); assert.equal(calls[1].headers.Authorization, 'Bearer admin-token')
+  assert.match(calls[2].url, /logout/)
 })
 
 test('expired admin sessions refresh once across concurrent requests', async () => {
   const { auth, calls } = await harness({
     currentSession: session(admin, 1),
-    handle: () => response({ ...session(), access_token: 'refreshed-token' })
+    handle: (call) => call.url.includes('/admin_users?') ? response([{ user_id: admin.id }]) : response({ ...session(), access_token: 'refreshed-token' })
   })
   assert.deepEqual(await Promise.all([auth.getAdminAccessToken(), auth.getAdminAccessToken()]), ['refreshed-token', 'refreshed-token'])
-  assert.equal(calls.length, 1)
+  assert.equal(calls.length, 2)
   assert.match(calls[0].url, /refresh_token/)
+  assert.match(calls[1].url, /admin_users/)
 })
 
-test('server-verified user without admin metadata loses the session', async () => {
+test('server-verified user removed from the allowlist loses the session', async () => {
   const { auth, sessionStorage } = await harness({
-    currentSession: session(), handle: () => response(citizen)
+    currentSession: session(), handle: (call) => call.url.includes('/admin_users?') ? response([]) : response(admin)
   })
   assert.equal(await auth.fetchCurrentAdmin(), null)
   assert.equal(sessionStorage.getItem(key), null)
+})
+
+test('membership response must match the verified user; database errors fail closed', async () => {
+  for (const membership of [response([{ user_id: 'different-id' }]), response({ message: 'denied' }, 403)]) {
+    const { auth, sessionStorage } = await harness({
+      handle: (call) => call.url.includes('/admin_users?') ? membership : response(session())
+    })
+    await assert.rejects(auth.loginAdmin('admin@example.invalid', 'fake-password'), /not authorized/)
+    assert.equal(sessionStorage.getItem(key), null)
+  }
 })
 
 test('unauthorized job delete never contacts storage or database', async () => {

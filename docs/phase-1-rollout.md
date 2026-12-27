@@ -5,35 +5,37 @@ bootstrap. Do not apply directly to production without a backup and a
 successful staging test. The application and migration must be rolled out
 together; the old admin UI will not work correctly with the stricter policies.
 
-## Authorize trusted administrators first
+## Preserve the existing trusted administrators
 
-An administrator is a real Supabase Auth account whose **server-controlled**
-`app_metadata.jobs_admin` is the boolean `true`. An ordinary authenticated
-account, or an account setting a value in editable user metadata, is not an
-administrator. Use the Supabase Admin API from a trusted server or the SQL
-editor as project owner to set this value for each independently verified
-administrator UUID. Do not run an unrestricted UPDATE of auth.users.
-For example, after replacing the placeholder with an independently confirmed ID:
+The project uses `public.admin_users` as its administrator allowlist. The
+production inspection confirmed that the existing administrator matches a
+Supabase Auth account. No administrator UUID or Auth metadata is changed
+by the proposed migration. Verify current membership before rollout.
+The refreshed frontend and Edge Functions check the verified user's own
+allowlist row under RLS; app/user metadata alone grants no administrator
+privileges. The migration limits the allowlist to self-read for authenticated
+clients and keeps writes restricted to trusted project operators.
 
-```sql
-update auth.users
-set raw_app_meta_data = coalesce(raw_app_meta_data, '{}'::jsonb)
-  || '{"jobs_admin":true}'::jsonb
-where id = '<verified-admin-uuid>'::uuid;
-```
-
-Review the selected administrator(s); sign out and sign in after changing the
-claim, since existing access tokens may retain the previous claim until expiry.
 The browser uses sessionStorage and refreshes the session before expiration.
 It no longer accepts a production frontend passcode. Only development builds
 with VITE_ENABLE_LOCAL_DEMO=true and no configured Supabase can use a local demo.
+
+## Already-applied live security fix
+
+The owner approved the narrowly scoped `secure_public_job_views` migration,
+recorded as version `20261227204349` in production. Both public job views now
+use `security_invoker=true`, have SELECT-only access for anon/authenticated,
+and retain the existing public read behavior. Its exact migration is
+committed to this repository for reproducibility. Do not reapply it to
+production if it is already recorded. On a disposable staging copy, ensure
+the two existing views are present and include this migration when testing.
 
 ## Before migration
 
 - Save a database backup and export existing grants/RLS policies (including
   storage), and record current Edge Function and scheduler configuration.
-- Confirm the existing tables are `jobs_public`, `contact_messages`, and
-  `subscribers`, and that their columns and types match the repository's API.
+- Confirm the existing tables are `jobs_public`, `contact_messages`,
+  `subscribers`, and `admin_users`, and that their columns and types match the repository's API.
   The migration is intentionally fail-closed if core tables are absent.
 - Confirm the poster bucket is the public `job-posters` bucket. If a different
   VITE_SUPABASE_POSTER_BUCKET is used, adapt the migration to that exact bucket
@@ -47,13 +49,19 @@ with VITE_ENABLE_LOCAL_DEMO=true and no configured Supabase can use a local demo
   requiring existing policies.
 
 Apply `supabase/migrations/202612270001_phase1_security.sql` on staging first.
-It replaces existing policies on the three identified app-owned tables and
+It replaces existing policies on the four identified app-owned tables and
 adds scoped, restrictive policies for the poster bucket. Anonymous writes are
 limited to validated contact inserts with no read-back and a write-only
 subscription RPC that does not disclose whether an address already exists; only
 trusted administrators can read private data or change jobs. The service role
 is reserved for trusted Edge Functions. It also installs a basic per-email
-contact submission throttle and a durable alert dispatch table.
+contact submission throttle and a durable alert dispatch table. Keep
+`jobs_hub_private` out of the Data API exposed schemas; only its narrowly
+scoped subscription helper is callable by the public invoker wrapper.
+The remaining Phase 1 migration is not applied to production. Because the
+separate view fix is already recorded in the live migration history, do not
+run a blind migration push; reconcile the unapplied Phase 1 migration in
+staging and apply it by reviewed migration after rollout approval.
 
 ## Edge Functions
 
@@ -65,7 +73,7 @@ pending the owner’s explicit approval of the external email processor.
 
 Deploy the modified functions and shared helper to staging, then production
 after testing. Both functions implement their own verification of Supabase
-access tokens (via Auth and server-controlled app_metadata), and the archive
+access tokens (via Auth and the existing administrator allowlist), and the archive
 function also supports a dedicated scheduler secret. If using
 `supabase functions deploy <function> --no-verify-jwt` to support the scheduler
 or non-legacy keys, keep the function's internal authorization checks intact.
@@ -85,7 +93,7 @@ and opt-out workflows and network-level bot protection remain enhancements.
 ## Validation checklist (staging, no real subscriber list)
 
 1. Sign in with a regular user; verify admin dashboard and all privileged DB
-   operations are denied; try app/user metadata distinctions.
+   operations are denied even if the account contains misleading app/user metadata; verify membership revocation.
 2. Sign in with a verified admin; create, update, archive and delete a job.
    Check row deletion is confirmed before its poster is removed. Simulate
    failed row update; confirm the original poster remains available.
@@ -104,7 +112,9 @@ and opt-out workflows and network-level bot protection remain enhancements.
 7. Verify sign-out, token expiration/refresh, smoke-test frontend navigation
    and public/admin data, and monitor logs for failures.
 8. Run `npm test` and `npm run build`. Test the migration in a real staging
-   Supabase SQL editor or disposable database; the mocked tests don't prove
+   Supabase SQL editor or disposable database. Run the database authorization
+   regression script in `supabase/tests/phase1_authorization.sql` on staging;
+   the mocked tests don't prove
    production RLS or Edge deployment.
 
 ## Rollback

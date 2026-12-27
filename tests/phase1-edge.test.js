@@ -57,17 +57,28 @@ async function harness({ kind = 'alert', role = true, job = canonicalJob, duplic
     }
   })
   const sdk = new vm.SyntheticModule(['createClient'], function () {
-    this.setExport('createClient', (_url, key) => {
+    this.setExport('createClient', (_url, key, options) => {
       if (key === 'service') {
         calls.push({ service: true })
         return service
       }
-      return { auth: { getUser: async (token) => ({
-        data: { user: token === 'invalid' ? null : {
-          app_metadata: { jobs_admin: role }, user_metadata: { jobs_admin: true }
-        } },
-        error: token === 'invalid' ? { message: 'invalid' } : null
-      }) } }
+      return {
+        auth: { getUser: async (token) => ({
+          data: { user: token === 'invalid' ? null : {
+            id: 'verified-user', app_metadata: { jobs_admin: !role }, user_metadata: { jobs_admin: true }
+          } },
+          error: token === 'invalid' ? { message: 'invalid' } : null
+        }) },
+        from: (table) => {
+          assert.equal(table, 'admin_users')
+          assert.match(options.global.headers.Authorization, /^Bearer /)
+          return {
+            select(column) { assert.equal(column, 'user_id'); return this },
+            eq(column, id) { assert.equal(column, 'user_id'); assert.equal(id, 'verified-user'); return this },
+            maybeSingle: async () => ({ data: role ? { user_id: 'verified-user' } : null, error: null })
+          }
+        }
+      }
     })
   }, { context })
   const shared = new vm.SourceTextModule(sharedSource, { context })
