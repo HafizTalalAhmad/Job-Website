@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Breadcrumbs from '../components/Breadcrumbs'
+import RecordPagination from '../components/RecordPagination'
+import { paginate } from '../utils/pagination'
 import { useJobs } from '../context/JobsContext'
 import { deleteContactMessage, deleteSubscriber, fetchContactMessages, fetchSubscribers, triggerJobAlert, updateContactMessage, updateSubscriber, validatePosterFile } from '../lib/jobsApi'
 import { fetchCurrentAdmin, hasSupabaseAuthConfig, isLocalDemo, loginAdmin, logoutAdmin } from '../lib/supabaseAuth'
@@ -116,6 +118,7 @@ const initialState = {
   applyLink: '',
   posterImage: '',
   posterPath: '',
+  preservePosterOriginal: false,
   isArchived: false,
   isFeatured: false
 }
@@ -273,8 +276,11 @@ function parseImportBoolean(value) {
 function PostJobPage() {
   const ADMIN_PASSCODE = isLocalDemo ? import.meta.env.VITE_ADMIN_PASSCODE : ''
   const navigate = useNavigate()
-  const { publicJobs, addJob, editJob, removeJob, hasSupabaseConfig, today } = useJobs()
+  const { publicJobs, addJob, editJob, removeJob, hasSupabaseConfig, today, isLoadingJobs, jobsError } = useJobs()
   const [form, setForm] = useState(initialState)
+  const [livePage, setLivePage] = useState(1)
+  const [archivedPage, setArchivedPage] = useState(1)
+  const [jobSearch, setJobSearch] = useState('')
   const [editJobId, setEditJobId] = useState('')
   const [cityRecords, setCityRecords] = useState(() => {
     try {
@@ -597,6 +603,12 @@ function PostJobPage() {
   const liveJobs = useMemo(() => publicJobs.filter((job) => !job.isArchived), [publicJobs])
   const activeCount = liveJobs.filter((job) => jobStatus(job, today) === 'open').length
   const archivedJobs = useMemo(() => publicJobs.filter((job) => job.isArchived), [publicJobs])
+  const matchesJobSearch = (job) => {
+    const query = jobSearch.trim().toLowerCase()
+    return !query || [job.title, job.organization, job.city, job.province].some(value => String(value || '').toLowerCase().includes(query))
+  }
+  const liveJobPage = paginate(liveJobs.filter(matchesJobSearch), livePage, 50)
+  const archivedJobPage = paginate(archivedJobs.filter(matchesJobSearch), archivedPage, 50)
   const importPreviewRows = useMemo(
     () =>
       pendingImportRows.map((row, index) => {
@@ -2063,6 +2075,20 @@ function PostJobPage() {
     )
   }
 
+  if (isLoadingJobs || jobsError) {
+    return (
+      <main className="container page-block">
+        <Breadcrumbs />
+        <section className="panel">
+          <h1 className="panel-title">Admin Dashboard</h1>
+          <p role={jobsError ? 'alert' : 'status'}>{jobsError ? 'Unable to read the complete job inventory. Refresh the page before making changes.' : 'Loading the complete job inventory…'}</p>
+          <button type="button" className="action-btn secondary" onClick={onLock}>Lock Admin</button>
+          {jobsError && <button type="button" className="action-btn" onClick={() => window.location.reload()}>Retry</button>}
+        </section>
+      </main>
+    )
+  }
+
   return (
     <main className="container page-block">
       <Breadcrumbs />
@@ -2528,7 +2554,12 @@ function PostJobPage() {
           <label>
             Job Poster Image
             <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={onPosterUpload} />
+            <small>Up to 5 MB. Large static JPEG/PNG posters are automatically optimized when a smaller high-quality image can be produced.</small>
           </label>
+          {posterFile && <label className="checkbox-row">
+            <input type="checkbox" checked={Boolean(form.preservePosterOriginal)} onChange={(e) => onChange('preservePosterOriginal', e.target.checked)} />
+            Keep the original poster file (use for fine print or detailed notices)
+          </label>}
           {form.posterImage && (
             <div className="admin-poster-preview">
               <img src={form.posterImage} alt="Poster preview" />
@@ -2581,15 +2612,20 @@ function PostJobPage() {
         <h2 className="panel-title">Manage Posted Jobs</h2>
         <p className="panel-intro">Expired listings are automatically removed from open jobs. Review and correct suspicious notices before re-publication.</p>
         {!publicJobs.length && <p className="panel-intro">No admin-posted jobs yet.</p>}
+        {!!publicJobs.length && <label className="panel-intro">
+          Search job inventory
+          <input type="search" value={jobSearch} placeholder="Title, employer or city" onChange={(e) => { setJobSearch(e.target.value); setLivePage(1); setArchivedPage(1) }} />
+        </label>}
+        {!!publicJobs.length && !liveJobPage.total && !archivedJobPage.total && <p>No jobs match your search.</p>}
 
-        {!!liveJobs.length && (
+        {!!liveJobPage.total && (
           <>
             <div className="panel-head-row">
               <h3 className="panel-title admin-subtitle">Unarchived jobs</h3>
               <span>{activeCount} open / {liveJobs.length - activeCount} closed or needing review</span>
             </div>
             <div className="admin-job-list">
-              {liveJobs.map((job) => (
+              {liveJobPage.items.map((job) => (
                 <article key={job.id} className="admin-job-item">
                   <div>
                     <h3>{job.title}</h3>
@@ -2605,17 +2641,18 @@ function PostJobPage() {
                 </article>
               ))}
             </div>
+            <RecordPagination label="Unarchived jobs" page={liveJobPage} onChange={setLivePage} />
           </>
         )}
 
-        {!!archivedJobs.length && (
+        {!!archivedJobPage.total && (
           <>
             <div className="panel-head-row admin-section-gap">
               <h3 className="panel-title admin-subtitle">Archived Jobs</h3>
               <span>{archivedJobs.length} archived</span>
             </div>
             <div className="admin-job-list">
-              {archivedJobs.map((job) => (
+              {archivedJobPage.items.map((job) => (
                 <article key={job.id} className="admin-job-item admin-job-item-archived">
                   <div>
                     <h3>{job.title}</h3>
@@ -2631,6 +2668,7 @@ function PostJobPage() {
                 </article>
               ))}
             </div>
+            <RecordPagination label="Archived jobs" page={archivedJobPage} onChange={setArchivedPage} />
           </>
         )}
       </section>
