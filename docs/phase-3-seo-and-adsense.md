@@ -2,6 +2,8 @@
 
 ## Search visibility
 
+The canonical origin is `https://pakistanjobservice.com` (apex), matching the live redirect destination. Use the apex Search Console property or a DNS-verified domain property for indexing reports.
+
 The React hash routes (including /#/admin) remain unchanged. A production build also generates ordinary, crawlable HTML at:
 
 - /vacancies/
@@ -36,7 +38,7 @@ Use the owner's Google Search Console property. A Domain property normally needs
 
 1. Establish an AdSense publisher account in the website owner's name. In AdSense Sites, add pakistanjobservice.com and follow the site's ownership verification and review process.
 2. When the owner supplies the genuine publisher identifier (pub- plus 16 digits), set repository Actions variable ADSENSE_PUBLISHER_ID to it. The production generation script writes the corresponding ads.txt entry at the root; if unset no ads.txt is emitted. Never use a placeholder or someone else's publisher ID. The verification method and exact ads.txt entry must be checked against the AdSense dashboard.
-3. Run the publication workflow and verify https://www.pakistanjobservice.com/ads.txt. Do not claim site approval until it is visible in the publisher account.
+3. Run the publication workflow and verify https://pakistanjobservice.com/ads.txt. Do not claim site approval until it is visible in the publisher account.
 4. Publish useful, original and current vacancy content. The website must not be an empty catalogue or duplicate notices without helpful original information. Verify the contact workflow, privacy policy and applicable consent requirements before seeking review. Keep ad placements away from application buttons and administrative or private routes.
 5. Only after publisher approval and a privacy/consent review, separately authorize implementing the ad code or consent-management tool. Do not enable third-party tracking or ad delivery merely for this preparation.
 
