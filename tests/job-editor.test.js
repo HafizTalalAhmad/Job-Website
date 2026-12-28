@@ -118,3 +118,29 @@ test('individual featured access is read from verified membership, not user meta
   enabled = false
   assert.equal((await h.auth.fetchCurrentEditor()).canFeatureJobs, false)
 })
+
+test('archive permission rechecked against membership and archives only the selected job', async () => {
+  let enabled = true, patches = 0
+  const h = await harness(call => {
+    if (call.url.includes('/job_editors?')) return response([{ user_id: uid, can_feature_jobs: true, can_archive_jobs: enabled }])
+    if (call.url.includes('/auth/v1/token')) return response(session)
+    if (call.url.includes('/auth/v1/user')) return response(user)
+    if (call.method === 'PATCH' && call.url.endsWith('/jobs_public?id=eq.' + uid + '&is_archived=eq.false')) {
+      patches++
+      assert.deepEqual(JSON.parse(call.body), { is_archived: true })
+      assert.equal(call.headers.Authorization, 'Bearer editor-token')
+      return response([{ id: uid, is_archived: true, is_featured: true }])
+    }
+    throw Error('unexpected request: ' + call.url)
+  })
+  const editor = await h.auth.loginEditor(user.email, 'password')
+  assert.equal(editor.canArchiveJobs, true)
+  const archived = await h.api.archiveEditorJob(uid)
+  assert.equal(archived.isArchived, true)
+  assert.equal(archived.isFeatured, true)
+  assert.equal(patches, 1)
+  await assert.rejects(h.auth.setJobEditorArchiveAccess(uid, true), /Administrator sign-in required/)
+  enabled = false
+  await assert.rejects(h.api.archiveEditorJob(uid), /Archive access is not enabled/)
+  assert.equal(patches, 1)
+})

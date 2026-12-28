@@ -1,7 +1,7 @@
 # Team job publishing
 
 - Administrator: `/#/admin` — existing privileges and security are unchanged. The new **Team Access** panel can grant or revoke editor access by an existing Supabase Auth user's UID.
-- Job editor: `/#/editor` — individual sign-in, direct publishing, editing of their own unarchived posts, and poster uploads. No deletion, archiving, subscriber access, messaging, team grants, or alert dispatch. Featured access is disabled by default and requires a separate administrator grant for their own postings.
+- Job editor: `/#/editor` — individual sign-in, direct publishing, editing of their own unarchived posts, and poster uploads. No deletion, restoration, subscriber access, messaging, team grants, or alert dispatch. Archive access is disabled by default and requires a separate administrator grant. Featured access is disabled by default and requires a separate administrator grant for their own postings.
 - Public users: no editor access. The administrator allowlist is separate.
 
 ## Set up a team member
@@ -18,3 +18,7 @@ The Supabase Authentication → URL Configuration Site URL must be `https://paki
 
 ## Featured-job permission
 In Team Access, select **Grant Featured Access** beside an existing editor. That editor can check **Mark as Featured Job** when publishing or editing their own unarchived posts. Only administrators can change the permission. **Revoke Featured Access** stops future feature/unfeature changes without removing ordinary editor access or changing existing postings.
+
+
+## Archive permission
+In Team Access, select **Grant Archive Access** next to an editor. They can use **Archive Job** under My Posted Jobs for their own active or expired, unarchived listings. This removes the vacancy from active listings without deleting any data. Archived jobs cannot be edited, restored, or deleted by editors; only administrators can restore them. The archive operation cannot change any job content or feature flags. **Revoke Archive Access** stops future archive operations and does not restore previously archived jobs.
