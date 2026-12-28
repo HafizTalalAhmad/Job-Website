@@ -10,7 +10,7 @@ function JobDetailPage() {
   const { id } = useParams()
   const job = allJobs.find((item) => item.id === id)
 
-  if (!job || jobStatus(job, today) === 'needs-review') {
+  if (isLoadingJobs || jobsError || !job || jobStatus(job, today) === 'needs-review') {
     return (
       <main className="container page-block">
         <h1>{isLoadingJobs ? 'Loading vacancy…' : jobsError ? 'Unable to load vacancy' : 'Vacancy unavailable'}</h1>
@@ -277,7 +277,7 @@ function JobDetailPage() {
               <p className="poster-note-green">Please click the image to view it in original size.</p>
               <div className="poster-wrap">
                 <a href={posterImage} target="_blank" rel="noreferrer">
-                  <img src={posterImage} alt={`${job.title} poster`} />
+                  <img src={posterImage} alt={`${job.title} poster`} loading="lazy" decoding="async" />
                 </a>
               </div>
               <p className="poster-note-red">Please click the link given near the end of this webpage for further details.</p>
