@@ -5,6 +5,7 @@ import { hasSupabaseAuthConfig } from '../lib/supabaseAuth'
 import { changeEditorPassword, fetchCurrentEditor, loginEditor, logoutEditor } from '../lib/editorAuth'
 import { editEditorJob, fetchEditorJobs, publishEditorJob } from '../lib/editorJobsApi'
 import { validatePosterFile } from '../lib/jobsApi'
+import { requestPasswordSetup } from '../lib/authSetup'
 import { pakistanToday, publicationError, jobStatus, statusLabels } from '../utils/jobQuality'
 import { paginate } from '../utils/pagination'
 
@@ -35,6 +36,7 @@ export default function JobEditorPage() {
   const [checking, setChecking] = useState(true)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [resetOpen, setResetOpen] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [changeOpen, setChangeOpen] = useState(false)
@@ -77,6 +79,13 @@ export default function JobEditorPage() {
     e.preventDefault(); setError(''); setNotice(''); setBusy(true)
     try { setUser(await loginEditor(email.trim(), password)); setPassword('') }
     catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  async function requestReset(e) {
+    e.preventDefault(); setError(''); setNotice(''); setBusy(true)
+    try {
+      await requestPasswordSetup(email)
+      setNotice('If the account is eligible, a new password reset link will be sent. Check your inbox and spam folder.')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
   async function signOut() {
     setError(''); setNotice(''); setUser(null); clearForm(); setPassword('')
@@ -123,11 +132,15 @@ export default function JobEditorPage() {
       <section className="panel">
         <h1 className="panel-title">Job Editor Login</h1>
         <p className="panel-intro">Sign in with your individual team account to publish jobs. Administrator accounts use the <a href="#/admin">admin login</a>.</p>
-        {hasSupabaseAuthConfig ? <form className="contact-form" onSubmit={signIn}>
-          <label>Email<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
-          <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
-          <button className="load-more-btn" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign In'}</button>
-        </form> : <p className="form-error">Team authentication is not configured.</p>}
+        {hasSupabaseAuthConfig ? <>
+          <form className="contact-form" onSubmit={resetOpen ? requestReset : signIn}>
+            <label>Email<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+            {!resetOpen && <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>}
+            <button className="load-more-btn" disabled={busy} type="submit">{busy ? 'Please wait…' : resetOpen ? 'Send Password Reset Link' : 'Sign In'}</button>
+          </form>
+          <button className="action-btn secondary" type="button" disabled={busy} onClick={() => { setResetOpen(v => !v); setError(''); setNotice(''); setPassword('') }}>{resetOpen ? 'Back to Sign In' : 'Set or reset password'}</button>
+        </> : <p className="form-error">Team authentication is not configured.</p>}
+        {notice && <p className="form-success" role="status">{notice}</p>}
         {error && <p className="form-error" role="alert">{error}</p>}
       </section>
     </main>
