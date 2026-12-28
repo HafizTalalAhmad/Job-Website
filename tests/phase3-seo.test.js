@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
-import { generatePages, eligibleJobs, jobSchema, adsTxt, mapJob, withSearchConsoleVerification } from '../scripts/seo.mjs'
+import { generatePages, eligibleJobs, jobSchema, adsTxt, mapJob, withSearchConsoleVerification, withAdSenseVerification } from '../scripts/seo.mjs'
 import { fetchIndexRows } from '../scripts/build-seo.mjs'
 
 const today = '2026-12-28'
@@ -97,4 +97,14 @@ test('canonical host matches actual apex across homepage, robots, sitemap and jo
   assert.equal(jobSchema(mapJob(job),today).url,'https://pakistanjobservice.com/vacancies/123/')
   for(const generated of gen.pages) assert.ok(generated.html.includes('rel="canonical" href="https://pakistanjobservice.com'+generated.path+'"'))
   assert.doesNotMatch(gen.sitemap,/www\.pakistanjobservice\.com/)
+})
+
+test('AdSense verification metadata is inert and uses the verified publisher identifier',()=> {
+  const html='<html><head></head><body></body></html>'
+  assert.equal(withAdSenseVerification(html,''),html)
+  const result=withAdSenseVerification(html,'pub-1234567890123456')
+  assert.match(result, /<meta name="google-adsense-account" content="ca-pub-1234567890123456">/)
+  assert.doesNotMatch(result,/<script|googlesyndication|googletagmanager/)
+  assert.throws(()=>withAdSenseVerification(html,'pub-1234'))
+  assert.throws(()=>withAdSenseVerification(result,'pub-1234567890123456'))
 })
