@@ -1,7 +1,7 @@
 # Team job publishing
 
 - Administrator: `/#/admin` — existing privileges and security are unchanged. The new **Team Access** panel can grant or revoke editor access by an existing Supabase Auth user's UID.
-- Job editor: `/#/editor` — individual sign-in, direct publishing, editing of their own unarchived posts, and poster uploads. No deletion, archiving, featured controls, subscriber access, messaging, team grants, or alert dispatch.
+- Job editor: `/#/editor` — individual sign-in, direct publishing, editing of their own unarchived posts, and poster uploads. No deletion, archiving, subscriber access, messaging, team grants, or alert dispatch. Featured access is disabled by default and requires a separate administrator grant for their own postings.
 - Public users: no editor access. The administrator allowlist is separate.
 
 ## Set up a team member
@@ -15,3 +15,6 @@ Editor publication requires a current deadline, employer URL, complete fields an
 
 ## Invitation and password setup
 The Supabase Authentication → URL Configuration Site URL must be `https://pakistanjobservice.com/`, with that exact HTTPS root as an allowed redirect. A valid invitation or recovery email opens the secure password setup route automatically. The user sets their own password, then signs in at `/#/editor`; a password reset never grants editor privileges. Expired or previously used links require a new recovery link. Confirm the member's Job Editor permission before asking them to sign in. On the editor login, select **Set or reset password** and request a link for the member's own email. Supabase's configured authentication email sender and rate limits still apply. No job alerts are enabled.
+
+## Featured-job permission
+In Team Access, select **Grant Featured Access** beside an existing editor. That editor can check **Mark as Featured Job** when publishing or editing their own unarchived posts. Only administrators can change the permission. **Revoke Featured Access** stops future feature/unfeature changes without removing ordinary editor access or changing existing postings.

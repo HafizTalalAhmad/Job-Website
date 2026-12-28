@@ -18,14 +18,14 @@ function saveSession(session) {
 function authHeaders(token) {
   return { apikey: KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
 }
-async function isJobEditor(user, token) {
+async function readJobEditor(user, token) {
   if (!hasSupabaseAuthConfig || !user?.id || !token) return false
-  const res = await fetch(URL_BASE + '/rest/v1/job_editors?select=user_id&user_id=eq.' + encodeURIComponent(user.id) + '&limit=1', {
+  const res = await fetch(URL_BASE + '/rest/v1/job_editors?select=user_id,can_feature_jobs&user_id=eq.' + encodeURIComponent(user.id) + '&limit=1', {
     headers: authHeaders(token)
   })
   if (!res.ok) return false
   const rows = await res.json()
-  return Array.isArray(rows) && rows.length === 1 && rows[0]?.user_id === user.id
+  return Array.isArray(rows) && rows.length === 1 && rows[0]?.user_id === user.id ? rows[0] : null
 }
 async function requestSession(grant, body) {
   if (!hasSupabaseAuthConfig) throw new Error('Team sign-in is unavailable.')
@@ -34,10 +34,11 @@ async function requestSession(grant, body) {
   })
   if (!response.ok) throw new Error('Sign-in failed. Check your email and password.')
   const session = await response.json()
-  if (!session.access_token || !(await isJobEditor(session.user, session.access_token))) {
+  const membership = session.access_token && await readJobEditor(session.user, session.access_token)
+  if (!membership) {
     throw new Error('This account has not been granted Job Editor access.')
   }
-  return session
+  return { ...session, user: { ...session.user, canFeatureJobs: membership.can_feature_jobs === true } }
 }
 let generation = 0
 let refreshInFlight = null
@@ -74,10 +75,10 @@ export async function fetchCurrentEditor() {
   const current = generation
   const response = await fetch(URL_BASE + '/auth/v1/user', { headers: authHeaders(token) })
   const user = response.ok ? await response.json() : null
-  const allowed = user && await isJobEditor(user, token)
+  const membership = user && await readJobEditor(user, token)
   if (current !== generation) return null
-  if (!allowed) { clearSession(); return null }
-  return user
+  if (!membership) { clearSession(); return null }
+  return { ...user, canFeatureJobs: membership.can_feature_jobs === true }
 }
 export async function logoutEditor() {
   const token = storedSession()?.access_token
@@ -117,7 +118,7 @@ export async function listJobEditors() {
   const rows = []
   let cursor = ''
   for (let i = 0; i < 100; i++) {
-    const batch = await adminRequest('job_editors?select=user_id,display_name,created_at&order=user_id.asc&limit=250' + (cursor ? '&user_id=gt.' + cursor : ''))
+    const batch = await adminRequest('job_editors?select=user_id,display_name,created_at,can_feature_jobs&order=user_id.asc&limit=250' + (cursor ? '&user_id=gt.' + cursor : ''))
     if (!Array.isArray(batch)) throw new Error('Invalid team response.')
     if (!batch.length) return rows
     rows.push(...batch)
@@ -144,4 +145,16 @@ export async function revokeJobEditor(userId) {
     method: 'DELETE', headers: { Prefer: 'return=representation' }
   })
   if (!Array.isArray(rows) || rows.length !== 1) throw new Error('Removal not confirmed.')
+}
+
+export async function setJobEditorFeaturedAccess(userId, enabled) {
+  if (!UUID.test(userId) || typeof enabled !== 'boolean') throw new Error('Invalid editor permission.')
+  const rows = await adminRequest('job_editors?user_id=eq.' + encodeURIComponent(userId), {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ can_feature_jobs: enabled })
+  })
+  if (!Array.isArray(rows) || rows.length !== 1 || rows[0].user_id !== userId || rows[0].can_feature_jobs !== enabled) {
+    throw new Error('Featured access change not confirmed.')
+  }
+  return rows[0]
 }

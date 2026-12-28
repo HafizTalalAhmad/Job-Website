@@ -69,3 +69,6 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/phase1_authorization.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/job_editor_authorization.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/job_editor_ci_storage.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261228200217_featured_editor_access.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/job_editor_authorization.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/tests/featured_editor_authorization.sql

@@ -112,7 +112,12 @@ export default function JobEditorPage() {
     try {
       const current = await fetchCurrentEditor()
       if (!current || current.id !== user.id) { setUser(null); clearForm(); throw new Error('Your Job Editor access is no longer active.') }
-      const saved = editId ? await editEditorJob(editId, input) : await publishEditorJob(input)
+      if (current.canFeatureJobs !== user.canFeatureJobs) {
+        setUser(current); setVerified(false);
+        setForm(previous => ({ ...previous, isFeatured: editId ? Boolean(jobs.find(job => job.id === editId)?.isFeatured) : false }));
+        throw new Error("Your featured-job permission changed. Please review the updated access and try again.")
+      }
+      const saved = editId ? await editEditorJob(editId, input) : await publishEditorJob(input, { canFeatureJobs: current.canFeatureJobs })
       setJobs(prev => [saved, ...prev.filter(job => job.id !== saved.id)])
       setNotice(editId ? 'Job updated successfully.' : 'Job published successfully.')
       clearForm()
@@ -156,7 +161,7 @@ export default function JobEditorPage() {
             <button className="action-btn secondary" type="button" disabled={busy} onClick={signOut}>Sign Out</button>
           </div>
         </div>
-        <p className="panel-intro">Your verified vacancies publish directly. You can update your own postings; only an administrator can delete, archive or feature a job.</p>
+        <p className="panel-intro">Your verified vacancies publish directly. You can update your own postings. Only administrators can delete or archive jobs. {user.canFeatureJobs ? 'You can also feature or unfeature your own jobs.' : 'Featured jobs require separate administrator-granted permission.'}</p>
         {changeOpen && <form className="contact-form" onSubmit={changePassword}>
           <label>New password<input type="password" autoComplete="new-password" minLength={12} required value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label>
           <label>Confirm new password<input type="password" autoComplete="new-password" minLength={12} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
@@ -194,6 +199,7 @@ export default function JobEditorPage() {
             <button className="action-btn secondary" type="button" onClick={() => { update('posterImage', ''); update('posterPath', '') }}>Remove poster from this job</button>
           </div>}
           {file && <label className="checkbox-row"><input type="checkbox" checked={Boolean(form.preservePosterOriginal)} onChange={e => update('preservePosterOriginal', e.target.checked)} /> Keep the original poster file</label>}
+          {user.canFeatureJobs && <label className="checkbox-row"><input type="checkbox" checked={Boolean(form.isFeatured)} onChange={e => update("isFeatured", e.target.checked)} /> Mark as Featured Job</label>}
           <label className="checkbox-row"><input type="checkbox" required checked={verified} onChange={e => setVerified(e.target.checked)} />
             I verified the original employer notice, link and application deadline.</label>
           <div className="admin-form-actions">
@@ -207,7 +213,7 @@ export default function JobEditorPage() {
         <label>Search your jobs<input type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} /></label>
         {!jobPage.total && inventoryReady && <p className="panel-intro">No matching posted jobs.</p>}
         <div className="admin-job-list">{jobPage.items.map(job => <article className="admin-job-item" key={job.id}>
-          <div><h3>{job.title}</h3><p>{job.organization} | {job.city} | {statusLabels[jobStatus(job)]}</p></div>
+          <div><h3>{job.title}</h3><p>{job.organization} | {job.city} | {statusLabels[jobStatus(job)]}{job.isFeatured ? " | Featured" : ""}</p></div>
           <div className="admin-job-actions"><a className="action-btn secondary" href={'#/job/' + job.id}>View</a>
             {!job.isArchived && <button type="button" className="action-btn secondary" disabled={busy} onClick={() => onEdit(job)}>Edit</button>}
           </div>

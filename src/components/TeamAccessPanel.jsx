@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { grantJobEditor, listJobEditors, revokeJobEditor } from '../lib/editorAuth'
+import { grantJobEditor, listJobEditors, revokeJobEditor, setJobEditorFeaturedAccess } from '../lib/editorAuth'
 
 export default function TeamAccessPanel() {
   const [members, setMembers] = useState([])
@@ -26,6 +26,16 @@ export default function TeamAccessPanel() {
       setNotice('Job Editor access granted.')
     } catch (err) { setError(err.message) } finally { setBusy(false) }
   }
+  async function toggleFeatured(member) {
+    const enable = member.can_feature_jobs !== true
+    if (!window.confirm((enable ? 'Grant' : 'Revoke') + ' featured-job access for ' + member.display_name + '? Existing job listings will remain unchanged.')) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const row = await setJobEditorFeaturedAccess(member.user_id, enable)
+      setMembers(prev => prev.map(m => m.user_id === row.user_id ? row : m))
+      setNotice(enable ? 'Featured-job access granted.' : 'Featured-job access removed.')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
   async function revoke(member) {
     if (!window.confirm('Remove Job Editor access for ' + member.display_name + '? Their published jobs will remain.')) return
     setBusy(true); setError(''); setNotice('')
@@ -41,7 +51,7 @@ export default function TeamAccessPanel() {
         <h2 className="panel-title">Team Access</h2>
         <a className="action-btn secondary" href="#/editor">Open Job Editor Portal</a>
       </div>
-      <p className="panel-intro">Editors can publish and edit their own vacancies, but cannot delete jobs, archive jobs, mark jobs as featured, manage team access, or view messages and subscribers.</p>
+      <p className="panel-intro">Editors can publish and edit their own vacancies. You can separately grant featured-job access for their own posts. Editors cannot delete or archive jobs, manage team access, or view messages and subscribers.</p>
       <p className="panel-intro">First create a separate user in Supabase Authentication → Users. Copy their User UID below. Share their private sign-in credentials separately.</p>
       <form className="contact-form" onSubmit={grant}>
         <label>Team member name
@@ -57,8 +67,8 @@ export default function TeamAccessPanel() {
       {!members.length && !busy && !error && <p className="panel-intro">No job editors have been added.</p>}
       <div className="admin-job-list">{members.map(member => (
         <article key={member.user_id} className="admin-job-item">
-          <div><h3>{member.display_name}</h3><p>User UID: {member.user_id}</p></div>
-          <button type="button" className="action-btn secondary" disabled={busy} onClick={() => revoke(member)}>Remove Access</button>
+          <div><h3>{member.display_name}</h3><p>User UID: {member.user_id}</p><p>{member.can_feature_jobs ? "Featured-job access: enabled" : "Featured-job access: disabled"}</p></div>
+          <div className="admin-job-actions"><button type="button" className="action-btn secondary" disabled={busy} onClick={() => toggleFeatured(member)}>{member.can_feature_jobs ? "Revoke Featured Access" : "Grant Featured Access"}</button><button type="button" className="action-btn secondary" disabled={busy} onClick={() => revoke(member)}>Remove Access</button></div>
         </article>
       ))}</div>
     </section>

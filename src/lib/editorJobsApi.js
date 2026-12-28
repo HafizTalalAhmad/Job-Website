@@ -21,8 +21,8 @@ export async function fetchEditorJobs() {
   }
   throw new Error('Job list exceeded its safety limit.')
 }
-export function publishEditorJob(input) {
-  return createPublicJob({ ...input, isArchived: false, isFeatured: false }, options)
+export function publishEditorJob(input, { canFeatureJobs = false } = {}) {
+  return createPublicJob({ ...input, isArchived: false, isFeatured: canFeatureJobs === true && input.isFeatured === true }, options)
 }
 export function editEditorJob(id, input) {
   return updatePublicJob(id, input, options)
