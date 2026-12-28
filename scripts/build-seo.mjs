@@ -1,7 +1,7 @@
-import { mkdir, writeFile, rm, access } from 'node:fs/promises'
+import { mkdir, writeFile, rm, access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { generatePages, adsTxt } from './seo.mjs'
+import { generatePages, adsTxt, withSearchConsoleVerification } from './seo.mjs'
 
 const SELECT = 'id,title,organization,city,province,country,type,employment_type,source,post_date,deadline,summary,description,job_positions,requirements,apply_procedure,apply_link,is_archived'
 export async function fetchIndexRows({url,key,fetcher=fetch}) {
@@ -28,6 +28,9 @@ async function main() {
   const rows = await fetchIndexRows({url:process.env.VITE_SUPABASE_URL,key:process.env.VITE_SUPABASE_ANON_KEY})
   const generated = generatePages(rows)
   const ads = adsTxt(process.env.ADSENSE_PUBLISHER_ID?.trim())
+  const home = await readFile(join(dist,'index.html'),'utf8')
+  const verifiedHome = withSearchConsoleVerification(home, process.env.SEARCH_CONSOLE_VERIFICATION?.trim())
+  if (home !== verifiedHome) await writeFile(join(dist,'index.html'), verifiedHome, 'utf8')
   // Replace the previous snapshot so removed/expired jobs cannot linger in the new artifact.
   await rm(join(dist,'vacancies'),{recursive:true,force:true})
   for (const page of generated.pages) {
