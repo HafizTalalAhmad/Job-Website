@@ -6,7 +6,8 @@ const origin='https://pakistanjobservice.com'
 const root=resolve('dist-analytics-qa')
 const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css'}
 const browser=await chromium.launch({headless:true})
-const context=await browser.newContext({serviceWorkers:'block'})
+// Fresh disposable context; harness registers no service worker and the opaque frame cannot register one.
+const context=await browser.newContext()
 const mock = process.env.MOCK_ANALYTICS_TAG === 'true'
 const google=[]
 const collected=[]
