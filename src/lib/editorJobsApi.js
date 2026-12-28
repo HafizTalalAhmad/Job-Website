@@ -1,5 +1,5 @@
 import { createPublicJob, updatePublicJob, mapRowToJob } from './jobsApi'
-import { editorRequest, getEditorAccessToken } from './editorAuth'
+import { editorRequest, getEditorAccessToken, fetchCurrentEditor } from './editorAuth'
 
 const options = { getAccessToken: getEditorAccessToken, editor: true }
 export async function fetchEditorJobs() {
@@ -26,4 +26,16 @@ export function publishEditorJob(input, { canFeatureJobs = false } = {}) {
 }
 export function editEditorJob(id, input) {
   return updatePublicJob(id, input, options)
+}
+
+// Archive only; no content rewrite, no restore, no alert or poster operation.
+export async function archiveEditorJob(id) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) throw new Error('Invalid vacancy.')
+  const current = await fetchCurrentEditor()
+  if (current?.canArchiveJobs !== true) throw new Error('Archive access is not enabled for your account.')
+  const rows = await editorRequest('jobs_public?id=eq.' + encodeURIComponent(id) + '&is_archived=eq.false', {
+    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ is_archived: true })
+  })
+  if (!Array.isArray(rows) || rows.length !== 1 || rows[0].id !== id || rows[0].is_archived !== true) throw new Error('Archive not confirmed. Refresh your jobs and try again.')
+  return mapRowToJob(rows[0])
 }
