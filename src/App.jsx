@@ -24,6 +24,7 @@ const DepartmentJobsPage = lazy(() => import('./pages/DepartmentJobsPage'))
 const TaxonomyDirectoryPage = lazy(() => import('./pages/TaxonomyDirectoryPage'))
 const TaxonomyJobsPage = lazy(() => import('./pages/TaxonomyJobsPage'))
 import FeedbackPrompt from './components/FeedbackPrompt'
+import AnalyticsConsent from './components/AnalyticsConsent'
 
 function AppContent({ authSetup }) {
   const [theme, setTheme] = useState(() => localStorage.getItem('jobs_theme') || 'light')
@@ -139,6 +140,7 @@ function AppContent({ authSetup }) {
                 </p>
               </section>
             )}
+            <AnalyticsConsent location={location} />
             <Footer />
           </div>
         </div>
