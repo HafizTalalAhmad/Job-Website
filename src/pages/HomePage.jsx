@@ -55,7 +55,6 @@ function HomePage() {
           </div>
         </section>
 
-        <p><a href="/vacancies/">Browse the vacancy index</a></p>
         <HeroSlider jobs={jobs} />
         {!jobs.length && <section className="panel"><p role="status">{isLoadingJobs ? 'Loading vacancies…' : jobsError ? 'Unable to load vacancies. Please try again later.' : 'No current vacancies are listed. New notices will appear after administrator review.'}</p><Link to="/archives">Browse closed vacancies</Link></section>}
       </div>
