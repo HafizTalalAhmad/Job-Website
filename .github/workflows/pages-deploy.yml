@@ -33,7 +33,7 @@ jobs:
         run: |
           npm run build
           node scripts/build-seo.mjs
-          printf '%s\n' 'www.pakistanjobservice.com' > dist/CNAME
+          printf '%s\n' 'pakistanjobservice.com' > dist/CNAME
           touch dist/.nojekyll
           printf '%s\n' "Build: $GITHUB_SHA" > dist/phase1-release.txt
       - uses: actions/upload-pages-artifact@v3

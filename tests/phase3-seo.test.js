@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { generatePages, eligibleJobs, jobSchema, adsTxt, mapJob, withSearchConsoleVerification } from '../scripts/seo.mjs'
 import { fetchIndexRows } from '../scripts/build-seo.mjs'
@@ -15,7 +16,7 @@ test('single job has schema, true canonical path and live application route',()=
   const gen=generatePages([job],today)
   const html=byPath(gen,'/vacancies/123/').html
   assert.match(html, /<h1>Data Analyst<\/h1>/)
-  assert.match(html, /https:\/\/www\.pakistanjobservice\.com\/vacancies\/123\//)
+  assert.match(html, /https:\/\/pakistanjobservice\.com\/vacancies\/123\//)
   assert.match(html, /href="\/#\/job\/123"/)
   const schema=JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1])
   assert.equal(schema['@type'],'JobPosting')
@@ -81,4 +82,19 @@ test('Search Console verification is opt-in, safe and not a tracking tag',()=> {
   assert.doesNotMatch(result,/<script|googletagmanager|google-analytics/)
   assert.throws(()=>withSearchConsoleVerification(html,'"><script>alert(1)</script>'))
   assert.throws(()=>withSearchConsoleVerification(result,token))
+})
+
+test('canonical host matches actual apex across homepage, robots, sitemap and job schemas',()=>{
+  const home=readFileSync(new URL('../index.html',import.meta.url),'utf8')
+  const robots=readFileSync(new URL('../public/robots.txt',import.meta.url),'utf8')
+  const staticSitemap=readFileSync(new URL('../public/sitemap.xml',import.meta.url),'utf8')
+  const gen=generatePages([job],today)
+  assert.match(home,/rel="canonical" href="https:\/\/pakistanjobservice\.com\//)
+  assert.match(home,/property="og:url" content="https:\/\/pakistanjobservice\.com\//)
+  assert.match(robots,/Sitemap: https:\/\/pakistanjobservice\.com\/sitemap\.xml/)
+  assert.match(staticSitemap,/<loc>https:\/\/pakistanjobservice\.com\/<\/loc>/)
+  assert.match(gen.sitemap,/<loc>https:\/\/pakistanjobservice\.com\/<\/loc>/)
+  assert.equal(jobSchema(mapJob(job),today).url,'https://pakistanjobservice.com/vacancies/123/')
+  for(const generated of gen.pages) assert.ok(generated.html.includes('rel="canonical" href="https://pakistanjobservice.com'+generated.path+'"'))
+  assert.doesNotMatch(gen.sitemap,/www\.pakistanjobservice\.com/)
 })
