@@ -20,7 +20,7 @@ function authHeaders(token) {
 }
 async function readJobEditor(user, token) {
   if (!hasSupabaseAuthConfig || !user?.id || !token) return false
-  const res = await fetch(URL_BASE + '/rest/v1/job_editors?select=user_id,can_feature_jobs,can_archive_jobs&user_id=eq.' + encodeURIComponent(user.id) + '&limit=1', {
+  const res = await fetch(URL_BASE + '/rest/v1/job_editors?select=user_id,can_feature_jobs,can_archive_jobs,can_manage_all_jobs&user_id=eq.' + encodeURIComponent(user.id) + '&limit=1', {
     headers: authHeaders(token)
   })
   if (!res.ok) return false
@@ -38,7 +38,7 @@ async function requestSession(grant, body) {
   if (!membership) {
     throw new Error('This account has not been granted Job Editor access.')
   }
-  return { ...session, user: { ...session.user, canFeatureJobs: membership.can_feature_jobs === true, canArchiveJobs: membership.can_archive_jobs === true } }
+  return { ...session, user: { ...session.user, canFeatureJobs: membership.can_feature_jobs === true || membership.can_manage_all_jobs === true, canArchiveJobs: membership.can_archive_jobs === true || membership.can_manage_all_jobs === true, canManageAllJobs: membership.can_manage_all_jobs === true } }
 }
 let generation = 0
 let refreshInFlight = null
@@ -78,7 +78,7 @@ export async function fetchCurrentEditor() {
   const membership = user && await readJobEditor(user, token)
   if (current !== generation) return null
   if (!membership) { clearSession(); return null }
-  return { ...user, canFeatureJobs: membership.can_feature_jobs === true, canArchiveJobs: membership.can_archive_jobs === true }
+  return { ...user, canFeatureJobs: membership.can_feature_jobs === true || membership.can_manage_all_jobs === true, canArchiveJobs: membership.can_archive_jobs === true || membership.can_manage_all_jobs === true, canManageAllJobs: membership.can_manage_all_jobs === true }
 }
 export async function logoutEditor() {
   const token = storedSession()?.access_token
@@ -118,7 +118,7 @@ export async function listJobEditors() {
   const rows = []
   let cursor = ''
   for (let i = 0; i < 100; i++) {
-    const batch = await adminRequest('job_editors?select=user_id,display_name,created_at,can_feature_jobs,can_archive_jobs&order=user_id.asc&limit=250' + (cursor ? '&user_id=gt.' + cursor : ''))
+    const batch = await adminRequest('job_editors?select=user_id,display_name,created_at,can_feature_jobs,can_archive_jobs,can_manage_all_jobs&order=user_id.asc&limit=250' + (cursor ? '&user_id=gt.' + cursor : ''))
     if (!Array.isArray(batch)) throw new Error('Invalid team response.')
     if (!batch.length) return rows
     rows.push(...batch)
@@ -167,6 +167,18 @@ export async function setJobEditorArchiveAccess(userId, enabled) {
   })
   if (!Array.isArray(rows) || rows.length !== 1 || rows[0].user_id !== userId || rows[0].can_archive_jobs !== enabled) {
     throw new Error('Archive access change not confirmed.')
+  }
+  return rows[0]
+}
+
+export async function setJobEditorManagerAccess(userId, enabled) {
+  if (!UUID.test(userId) || typeof enabled !== 'boolean') throw new Error('Invalid editor permission.')
+  const rows = await adminRequest('job_editors?user_id=eq.' + encodeURIComponent(userId), {
+    method: 'PATCH', headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ can_manage_all_jobs: enabled })
+  })
+  if (!Array.isArray(rows) || rows.length !== 1 || rows[0].user_id !== userId || rows[0].can_manage_all_jobs !== enabled) {
+    throw new Error('Job manager access change not confirmed.')
   }
   return rows[0]
 }
