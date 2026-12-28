@@ -8,19 +8,19 @@ import { JobsProvider } from './context/JobsContext'
 import HomePage from './pages/HomePage'
 import ListingPage from './pages/ListingPage'
 import JobDetailPage from './pages/JobDetailPage'
-import ArchivesPage from './pages/ArchivesPage'
-import AboutPage from './pages/AboutPage'
-import ContactPage from './pages/ContactPage'
-import BlogPage from './pages/BlogPage'
-import BlogPostPage from './pages/BlogPostPage'
-import TermsPage from './pages/TermsPage'
-import PrivacyPage from './pages/PrivacyPage'
+const ArchivesPage = lazy(() => import('./pages/ArchivesPage'))
+const AboutPage = lazy(() => import('./pages/AboutPage'))
+const ContactPage = lazy(() => import('./pages/ContactPage'))
+const BlogPage = lazy(() => import('./pages/BlogPage'))
+const BlogPostPage = lazy(() => import('./pages/BlogPostPage'))
+const TermsPage = lazy(() => import('./pages/TermsPage'))
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 const PostJobPage = lazy(() => import('./pages/PostJobPage'))
-import NotFoundPage from './pages/NotFoundPage'
-import DepartmentsPage from './pages/DepartmentsPage'
-import DepartmentJobsPage from './pages/DepartmentJobsPage'
-import TaxonomyDirectoryPage from './pages/TaxonomyDirectoryPage'
-import TaxonomyJobsPage from './pages/TaxonomyJobsPage'
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
+const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage'))
+const DepartmentJobsPage = lazy(() => import('./pages/DepartmentJobsPage'))
+const TaxonomyDirectoryPage = lazy(() => import('./pages/TaxonomyDirectoryPage'))
+const TaxonomyJobsPage = lazy(() => import('./pages/TaxonomyJobsPage'))
 import FeedbackPrompt from './components/FeedbackPrompt'
 
 function AppContent() {
@@ -77,6 +77,7 @@ function AppContent() {
       <div className="page-shell">
         <div className="with-side-ads">
           <div className="route-zone">
+            <Suspense fallback={<main className="container page-block" role="status">Loading page…</main>}>
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route
@@ -104,7 +105,7 @@ function AppContent() {
               <Route path="/jobs/newspaper" element={<TaxonomyDirectoryPage mode="newspaper" />} />
               <Route path="/jobs/newspaper/:value" element={<TaxonomyJobsPage mode="newspaper" />} />
               <Route path="/job/:id" element={<JobDetailPage />} />
-              <Route path="/admin" element={<Suspense fallback={<main className="container page-block" role="status">Loading administrator portal…</main>}><PostJobPage /></Suspense>} />
+              <Route path="/admin" element={<PostJobPage />} />
               <Route path="/archives" element={<ArchivesPage />} />
               <Route path="/blog" element={<BlogPage />} />
               <Route path="/blog/:id" element={<BlogPostPage />} />
@@ -114,6 +115,7 @@ function AppContent() {
               <Route path="/privacy" element={<PrivacyPage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            </Suspense>
             {isPageBookmarked && <div className="page-bookmark-badge">Bookmarked</div>}
             <BookmarkPrompt
               open={showBookmarkPrompt}
