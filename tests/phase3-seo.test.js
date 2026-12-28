@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { generatePages, eligibleJobs, jobSchema, adsTxt, mapJob } from '../scripts/seo.mjs'
+import { generatePages, eligibleJobs, jobSchema, adsTxt, mapJob, withSearchConsoleVerification } from '../scripts/seo.mjs'
 import { fetchIndexRows } from '../scripts/build-seo.mjs'
 
 const today = '2026-12-28'
@@ -36,6 +36,8 @@ test('empty and expired sectors are excluded from sitemap; no simulated vacancie
   assert.equal(gen.jobCount,0)
   assert.match(byPath(gen,'/vacancies/government/').html,/noindex,follow/)
   assert.doesNotMatch(gen.sitemap,/vacancies\/government\//)
+  assert.doesNotMatch(gen.sitemap,/vacancies\//)
+  assert.match(byPath(gen,'/vacancies/').html,/noindex,follow/)
   assert.doesNotMatch(gen.sitemap,/vacancies\/123\//)
 })
 test('untrusted fields are escaped in HTML and structured data',()=>{
@@ -63,4 +65,20 @@ test('fetch paginates public fields with anon access only and fails on API error
   assert.equal(requests[0][1].headers.Authorization,'Bearer public-key')
   assert.ok(!/email|subscriber|contact/i.test(requests[0][0].searchParams.get('select')))
   await assert.rejects(fetchIndexRows({url:'https://site.supabase.co',key:'public-key',fetcher:async()=>({ok:false,status:403})}),/403/)
+})
+
+test('nonspecific cities do not get JobPosting markup',()=> {
+  for (const city of ['Nationwide','Various cities','Pakistan','N/A','Unknown','-','Multiple locations']) assert.equal(jobSchema(mapJob({...job,city}),today),null)
+  assert.ok(jobSchema(mapJob(job),today))
+})
+test('Search Console verification is opt-in, safe and not a tracking tag',()=> {
+  const html='<html><head><title>Home</title></head><body></body></html>'
+  assert.equal(withSearchConsoleVerification(html,''),html)
+  const token='AbcdEFghIJklMNopQRstUVWxyz_0123456789'
+  const result=withSearchConsoleVerification(html,token)
+  assert.match(result,/name="google-site-verification"/)
+  assert.ok(result.includes(token))
+  assert.doesNotMatch(result,/<script|googletagmanager|google-analytics/)
+  assert.throws(()=>withSearchConsoleVerification(html,'"><script>alert(1)</script>'))
+  assert.throws(()=>withSearchConsoleVerification(result,token))
 })

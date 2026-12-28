@@ -39,11 +39,16 @@ export function eligibleJobs(rows, today = pakistanToday()) {
   }).sort((a,b) => b.postDate.localeCompare(a.postDate) || a.id.localeCompare(b.id))
 }
 
+const knownCity = value => {
+  const city = normalized(value)
+  return city.length > 1 && !/^(?:n\/?a|unknown|not specified|pakistan|all pakistan|nationwide|various(?: cities| locations)?|multiple(?: cities| locations)?|anywhere|remote|tbd)$/.test(city) && /[\p{L}]/u.test(city)
+}
+
 const employmentTypes = {'full time':'FULL_TIME','part time':'PART_TIME','contract':'CONTRACTOR','internship':'INTERN'}
 export function jobSchema(job, today = pakistanToday()) {
   // Only a single unambiguous role with known Pakistan work location gets JobPosting.
   // A combined recruitment notice may still receive a crawlable HTML page.
-  if (jobStatus(job, today) !== 'open' || !job.description || !job.city || !job.applyProcedure ||
+  if (jobStatus(job, today) !== 'open' || !job.description || !knownCity(job.city) || !job.applyProcedure ||
       !['pakistan','in pakistan','pk'].includes(normalized(job.country)) ||
       normalized(job.employmentType) === 'remote' ||
       job.jobPositions.length > 1 || (job.jobPositions.length === 1 && normalized(job.jobPositions[0]) !== normalized(job.title))) return null
@@ -112,7 +117,7 @@ function listing(jobs, today, type = '') {
     '<section><h2>Published vacancies</h2>' + list + link('/#/jobs/'+(type||'all'),'Browse and filter live listings','button') +
     '</section><section><h2>Browse by sector</h2><p>' + link('/vacancies/government/','Government vacancies') + ' · ' +
     link('/vacancies/private/','Private vacancies') + '</p><p>Always use the original employer application link. Pakistan Jobs Hub does not accept applications on employers’ behalf.</p></section>'
-  return {path, html:page({title:label,description:intro,path,body,index:!type||filtered.length>0}), index:!type||filtered.length>0}
+  return {path, html:page({title:label,description:intro,path,body,index:filtered.length>0}), index:filtered.length>0}
 }
 
 export function generatePages(rows, today = pakistanToday()) {
@@ -129,4 +134,14 @@ export function adsTxt(publisherId) {
   if (!publisherId) return ''
   if (!/^pub-\d{16}$/.test(publisherId)) throw new Error('ADSENSE_PUBLISHER_ID must be the verified pub- followed by 16 digits.')
   return 'google.com, ' + publisherId + ', DIRECT, f08c47fec0942fa0\n'
+}
+
+// The token is inert ownership-verification metadata, not a tracking tag.
+// Never insert an unset, placeholder or unvalidated token into public HTML.
+export function withSearchConsoleVerification(html, token) {
+  if (!token) return html
+  if (!/^[A-Za-z0-9_-]{20,250}$/.test(token)) throw new Error('SEARCH_CONSOLE_VERIFICATION must contain only the verified meta-tag content.')
+  if (!/<\/head>/i.test(html)) throw new Error('Homepage has no closing head element.')
+  if (/name=["']google-site-verification["']/i.test(html)) throw new Error('Homepage already contains a Google verification tag.')
+  return html.replace(/<\/head>/i, '<meta name="google-site-verification" content="'+token+'">\n</head>')
 }

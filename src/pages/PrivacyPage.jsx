@@ -19,7 +19,7 @@ function PrivacyPage() {
           Email alerts are currently paused. If you want your subscription or contact details removed, use the website’s contact form.
         </p>
         <p>
-          Users should avoid sharing sensitive information in contact forms unless it is necessary for their request. The website uses browser storage for preferences and administrator sessions. Advertising and advertising-related trackers are not enabled. This policy must be updated before advertising is activated.
+          Users should avoid sharing sensitive information in contact forms unless it is necessary for their request. The website uses browser storage for preferences and administrator sessions. Advertising and third-party visitor analytics are not enabled. This policy must be updated, and any required privacy and consent controls must be reviewed, before either is activated.
         </p>
       </section>
     </main>
