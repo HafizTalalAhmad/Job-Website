@@ -189,7 +189,55 @@ function mapInputToLocalJob(jobInput) {
   }
 }
 
-async function uploadPosterImage(file) {
+const POSTER_OPTIMIZE_THRESHOLD = 256 * 1024
+const POSTER_MAX_EDGE = 2800
+const POSTER_MIN_SAVING = 0.20
+
+// Re-encode large static JPEG/PNG posters at high quality using only local
+// browser APIs. Skip animated formats, small files, unsupported browsers,
+// and any result that is not materially smaller. No extra service or upload.
+async function optimizePosterFile(file, options = {}) {
+  if (!file || file.size <= POSTER_OPTIMIZE_THRESHOLD || !['image/jpeg', 'image/png'].includes(file.type)) return file
+  const decode = options.decode || (typeof createImageBitmap === 'function' ? createImageBitmap : null)
+  const makeCanvas = options.makeCanvas || (typeof document !== 'undefined' ? () => document.createElement('canvas') : null)
+  const FileType = options.FileType || (typeof File !== 'undefined' ? File : null)
+  if (!decode || !makeCanvas || !FileType) return file
+  let bitmap
+  try {
+    if (file.type === 'image/png') {
+      // Preserve animated PNGs. acTL appears before the first IDAT, so parse
+      // chunk headers rather than scanning arbitrary compressed bytes.
+      const buffer = new DataView(await file.arrayBuffer())
+      for (let pos = 8; pos + 12 <= buffer.byteLength;) {
+        const length = buffer.getUint32(pos)
+        const type = buffer.getUint32(pos + 4)
+        if (type === 0x6163544c) return file // acTL
+        if (type === 0x49444154) break // IDAT
+        if (length > buffer.byteLength - pos - 12) return file
+        pos += 12 + length
+      }
+    }
+    bitmap = await decode(file)
+    if (!bitmap.width || !bitmap.height) return file
+    const scale = Math.min(1, POSTER_MAX_EDGE / Math.max(bitmap.width, bitmap.height))
+    const canvas = makeCanvas()
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale))
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return file
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.92))
+    if (!blob || blob.type !== 'image/webp' || !blob.size || blob.size >= file.size * (1 - POSTER_MIN_SAVING)) return file
+    return new FileType([blob], (file.name || 'poster').replace(/\.[^./]+$/, '') + '.webp', { type: blob.type })
+  } catch {
+    return file
+  } finally {
+    bitmap?.close?.()
+  }
+}
+
+async function uploadPosterImage(file, { preserveOriginal = false } = {}) {
   validatePosterFile(file)
 
   if (!hasSupabaseConfig) {
@@ -202,6 +250,8 @@ async function uploadPosterImage(file) {
     })
   }
 
+  if (!preserveOriginal) file = await optimizePosterFile(file)
+  validatePosterFile(file)
   const extension = POSTER_TYPES[file.type]
   const path = `posters/${crypto.randomUUID()}.${extension}`
   const uploadResponse = await fetch(
@@ -265,23 +315,68 @@ async function cleanupUnreferencedPoster(path) {
   }
 }
 
-async function fetchPublicJobs() {
+// Fetch stable ID-ordered batches instead of the configured REST row limit.
+// Public browsing requests only potentially open jobs; admin and archive views
+// request the complete inventory. Read-only access continues to use the anon key.
+const JOB_BATCH_SIZE = 250
+const MAX_JOB_BATCHES = 1000
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+async function fetchPublicJobs({ scope = 'all', day, includeId, signal } = {}) {
   if (!hasSupabaseConfig) {
     requireLocalDemo()
     return readLocalJobs()
   }
+  if (scope === 'open' && !/^\d{4}-\d{2}-\d{2}$/.test(day || '')) throw new Error('Invalid vacancy filter date.')
+  const rows = []
+  const seen = new Set()
+  let cursor = ''
+  let complete = false
+  for (let i = 0; i < MAX_JOB_BATCHES; i++) {
+    const endpoint = new URL(`${SUPABASE_URL}/rest/v1/jobs_public`)
+    endpoint.searchParams.set('select', '*')
+    endpoint.searchParams.set('order', 'id.asc')
+    endpoint.searchParams.set('limit', String(JOB_BATCH_SIZE))
+    if (cursor) endpoint.searchParams.set('id', 'gt.' + cursor)
+    if (scope === 'open') {
+      endpoint.searchParams.set('is_archived', 'eq.false')
+      endpoint.searchParams.set('deadline', 'gte.' + day)
+      endpoint.searchParams.set('post_date', 'lte.' + day)
+    }
+    const response = await fetch(endpoint.href, { headers: headers(), signal })
+    if (!response.ok) throw new Error(`Failed to fetch jobs: ${response.status}`)
+    const batch = await response.json()
+    if (!Array.isArray(batch)) throw new Error('Invalid vacancy response.')
+    if (!batch.length) {
+      complete = true
+      break
+    }
+    for (const row of batch) {
+      const id = String(row?.id ?? '')
+      if (!id || seen.has(id)) throw new Error('Vacancy pagination returned an invalid or repeated ID.')
+      seen.add(id)
+      rows.push(row)
+    }
+    cursor = String(batch.at(-1).id)
+    // Continue even if the server has a smaller configured batch limit.
+  }
+  if (!complete) throw new Error('Vacancy pagination safety limit reached.')
 
-  const response = await fetch(
-    `${SUPABASE_URL}/rest/v1/jobs_public?select=*&order=post_date.desc`,
-    { headers: headers() }
-  )
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch jobs: ${response.status}`)
+  // Closed notices remain accessible by direct link without downloading every
+  // archived record into ordinary browsing pages.
+  if (scope === 'open' && UUID_PATTERN.test(includeId || '') && !seen.has(includeId)) {
+    const endpoint = new URL(`${SUPABASE_URL}/rest/v1/jobs_public`)
+    endpoint.searchParams.set('select', '*')
+    endpoint.searchParams.set('id', 'eq.' + includeId)
+    endpoint.searchParams.set('limit', '1')
+    const response = await fetch(endpoint.href, { headers: headers(), signal })
+    if (!response.ok) throw new Error(`Failed to fetch vacancy: ${response.status}`)
+    const detailRows = await response.json()
+    if (!Array.isArray(detailRows) || detailRows.length > 1) throw new Error('Invalid vacancy detail response.')
+    if (detailRows[0] && String(detailRows[0].id) === includeId) rows.push(detailRows[0])
   }
 
-  const rows = await response.json()
-  return rows.map(mapRowToJob)
+  return rows.map(mapRowToJob).sort((a, b) => String(b.postDate || '').localeCompare(String(a.postDate || '')) || a.id.localeCompare(b.id))
 }
 
 async function createPublicJob(jobInput) {
@@ -298,7 +393,7 @@ async function createPublicJob(jobInput) {
   const jobPositions = normalizeRequirements(jobInput.jobPositions || jobInput.requirements)
   const poster =
     jobInput.posterFile
-      ? await uploadPosterImage(jobInput.posterFile)
+      ? await uploadPosterImage(jobInput.posterFile, { preserveOriginal: jobInput.preservePosterOriginal === true })
       : { posterImage: jobInput.posterImage || '', posterPath: jobInput.posterPath || '' }
   const payload = {
     title: jobInput.title,
@@ -377,7 +472,7 @@ async function updatePublicJob(jobId, jobInput) {
   const jobPositions = normalizeRequirements(jobInput.jobPositions || jobInput.requirements)
   const poster =
     jobInput.posterFile
-      ? await uploadPosterImage(jobInput.posterFile)
+      ? await uploadPosterImage(jobInput.posterFile, { preserveOriginal: jobInput.preservePosterOriginal === true })
       : { posterImage: jobInput.posterImage || '', posterPath: jobInput.posterPath || '' }
   const payload = {
     title: jobInput.title,
@@ -800,6 +895,7 @@ async function triggerJobAlert(job) {
 export {
   hasSupabaseConfig,
   validatePosterFile,
+  optimizePosterFile,
   fetchPublicJobs,
   createPublicJob,
   updatePublicJob,

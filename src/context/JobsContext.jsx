@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { matchPath, useLocation } from 'react-router-dom'
 import { jobs as seedJobs } from '../data/jobs'
 import { isLocalDemo } from '../lib/supabaseAuth'
 import {
@@ -24,8 +25,13 @@ function dedupeJobs(allJobs) {
 function JobsProvider({ children }) {
   const [publicJobs, setPublicJobs] = useState([])
   const [jobsError, setJobsError] = useState('')
-  const [isLoadingJobs, setIsLoadingJobs] = useState(true)
+  const [loadedKey, setLoadedKey] = useState('')
+  const { pathname } = useLocation()
   const [today, setToday] = useState(pakistanToday)
+  const scope = (matchPath('/admin', pathname) || matchPath('/archives', pathname)) ? 'all' : 'open'
+  const detailId = matchPath('/job/:id', pathname)?.params?.id || ''
+  const requestKey = [scope, today, detailId].join('|')
+  const isLoadingJobs = loadedKey !== requestKey
 
   useEffect(() => {
     const refresh = () => setToday(pakistanToday())
@@ -36,9 +42,10 @@ function JobsProvider({ children }) {
 
   useEffect(() => {
     let mounted = true
-
-    setIsLoadingJobs(true)
-    fetchPublicJobs()
+    const controller = new AbortController()
+    setLoadedKey('')
+    setJobsError('')
+    fetchPublicJobs({ scope, day: today, includeId: detailId, signal: controller.signal })
       .then((rows) => {
         if (!mounted) return
         setPublicJobs(rows)
@@ -46,35 +53,42 @@ function JobsProvider({ children }) {
       })
       .catch((error) => {
         if (!mounted) return
+        setPublicJobs([])
         setJobsError(error.message || 'Unable to load public jobs.')
       })
       .finally(() => {
-        if (!mounted) return
-        setIsLoadingJobs(false)
+        if (mounted) setLoadedKey(requestKey)
       })
-
     return () => {
       mounted = false
+      controller.abort()
     }
-  }, [])
+  }, [requestKey, scope, today, detailId])
 
   const allJobs = useMemo(() => dedupeJobs([...(isLocalDemo ? seedJobs : []), ...publicJobs]), [publicJobs])
   const jobs = useMemo(() => allJobs.filter((job) => jobStatus(job, today) === 'open'), [allJobs, today])
   const archivedJobs = useMemo(() => allJobs.filter((job) => ['archived', 'expired'].includes(jobStatus(job, today))), [allJobs, today])
 
+  const requireInventory = () => {
+    if (scope !== 'all' || isLoadingJobs || jobsError) throw new Error('Wait for the complete job inventory to load before making changes.')
+  }
+
   const addJob = async (jobInput) => {
+    requireInventory()
     const created = await createPublicJob(jobInput)
     setPublicJobs((prev) => [created, ...prev])
     return created
   }
 
   const editJob = async (jobId, jobInput) => {
+    requireInventory()
     const updated = await updatePublicJob(jobId, jobInput)
     setPublicJobs((prev) => prev.map((job) => (job.id === jobId ? updated : job)))
     return updated
   }
 
   const removeJob = async (jobId) => {
+    requireInventory()
     await deletePublicJob(jobId)
     setPublicJobs((prev) => prev.filter((job) => job.id !== jobId))
   }
