@@ -71,3 +71,27 @@ test('successful password update remains successful even if logout fails', async
   assert.deepEqual(await setup.savePassword('a-long-new-password'), { signedOut: false })
   await assert.rejects(setup.verify(), /expired/)
 })
+
+test('native browser fetch is invoked with its Window receiver for recovery and password setup', async () => {
+  const original = globalThis.fetch
+  const calls = []
+  // Model the Web IDL receiver check enforced by Window.fetch. Injecting a
+  // simple mock via options.request used to hide this production-only failure.
+  globalThis.fetch = async function(input, init = {}) {
+    if (this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
+    calls.push({ input, ...init })
+    return input.includes('/logout') ? response(null, 204) : response(identity)
+  }
+  try {
+    const config = { base: 'https://test.invalid', key: 'public-key' }
+    await requestPasswordSetup('team@example.invalid', config)
+    const setup = makePasswordSetup({ kind: 'recovery', token }, config)
+    await setup.verify()
+    assert.deepEqual(await setup.savePassword('a-long-new-password'), { signedOut: true })
+    assert.equal(calls[0].method, 'POST')
+    assert.ok(calls.some(call => call.method === 'PUT'))
+    assert.match(calls.at(-1).input, /\/logout\?scope=local$/)
+  } finally {
+    globalThis.fetch = original
+  }
+})
