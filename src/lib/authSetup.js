@@ -30,7 +30,8 @@ function config(options = {}) {
   return {
     base: options.base || PROJECT_URL,
     key: options.key || PUBLISHABLE_KEY,
-    request: options.request || fetch
+    // Native Window.fetch must not be invoked with the config object as its receiver.
+    request: options.request || ((input, init) => globalThis.fetch(input, init))
   }
 }
 function validatedConfig(options) {
