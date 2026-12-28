@@ -17,6 +17,7 @@ const TermsPage = lazy(() => import('./pages/TermsPage'))
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 const PostJobPage = lazy(() => import('./pages/PostJobPage'))
 const JobEditorPage = lazy(() => import('./pages/JobEditorPage'))
+const AccountSetupPage = lazy(() => import('./pages/AccountSetupPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage'))
 const DepartmentJobsPage = lazy(() => import('./pages/DepartmentJobsPage'))
@@ -24,12 +25,16 @@ const TaxonomyDirectoryPage = lazy(() => import('./pages/TaxonomyDirectoryPage')
 const TaxonomyJobsPage = lazy(() => import('./pages/TaxonomyJobsPage'))
 import FeedbackPrompt from './components/FeedbackPrompt'
 
-function AppContent() {
+function AppContent({ authSetup }) {
   const [theme, setTheme] = useState(() => localStorage.getItem('jobs_theme') || 'light')
   const [showBookmarkPrompt, setShowBookmarkPrompt] = useState(false)
   const [isPageBookmarked, setIsPageBookmarked] = useState(false)
   const location = useLocation()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (location.pathname !== '/account-setup') authSetup?.clear()
+  }, [location.pathname, authSetup])
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme)
@@ -108,6 +113,7 @@ function AppContent() {
               <Route path="/job/:id" element={<JobDetailPage />} />
               <Route path="/admin" element={<PostJobPage />} />
               <Route path="/editor" element={<JobEditorPage />} />
+              <Route path="/account-setup" element={<AccountSetupPage setup={authSetup} />} />
               <Route path="/archives" element={<ArchivesPage />} />
               <Route path="/blog" element={<BlogPage />} />
               <Route path="/blog/:id" element={<BlogPostPage />} />
@@ -125,8 +131,8 @@ function AppContent() {
               onConfirm={onConfirmBookmark}
               isBookmarked={isPageBookmarked}
             />
-            {location.pathname !== '/contact' && location.pathname !== '/admin' && location.pathname !== '/editor' && <FeedbackPrompt />}
-            {location.pathname !== '/admin' && location.pathname !== '/editor' && (
+            {location.pathname !== '/contact' && location.pathname !== '/admin' && location.pathname !== '/editor' && location.pathname !== '/account-setup' && <FeedbackPrompt />}
+            {location.pathname !== '/admin' && location.pathname !== '/editor' && location.pathname !== '/account-setup' && (
               <section className="disclaimer-strip">
                 <p>
                   Pakistan Jobs Hub provides vacancy information for job seekers. Always verify the original employer notice, eligibility and closing date before applying. Pakistan Jobs Hub is not the hiring authority.
@@ -141,11 +147,11 @@ function AppContent() {
   )
 }
 
-function App() {
+function App({ authSetup }) {
   return (
     <HashRouter>
       <JobsProvider>
-        <AppContent />
+        <AppContent authSetup={authSetup} />
       </JobsProvider>
     </HashRouter>
   )
