@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Breadcrumbs from '../components/Breadcrumbs'
 import RecordPagination from '../components/RecordPagination'
+import TeamAccessPanel from '../components/TeamAccessPanel'
 import { paginate } from '../utils/pagination'
 import { useJobs } from '../context/JobsContext'
 import { deleteContactMessage, deleteSubscriber, fetchContactMessages, fetchSubscribers, triggerJobAlert, updateContactMessage, updateSubscriber, validatePosterFile } from '../lib/jobsApi'
@@ -2123,6 +2124,7 @@ function PostJobPage() {
           </article>
         </div>
       </section>
+      {hasSupabaseAuthConfig && <TeamAccessPanel />}
       <section className="panel">
         <div className="panel-head-row">
           <h2 className="panel-title">Contact Messages</h2>

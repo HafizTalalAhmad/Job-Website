@@ -1,0 +1,66 @@
+import React, { useEffect, useState } from 'react'
+import { grantJobEditor, listJobEditors, revokeJobEditor } from '../lib/editorAuth'
+
+export default function TeamAccessPanel() {
+  const [members, setMembers] = useState([])
+  const [userId, setUserId] = useState('')
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  useEffect(() => {
+    let active = true
+    listJobEditors().then(rows => { if (active) setMembers(rows) })
+      .catch(e => { if (active) setError(e.message) })
+      .finally(() => { if (active) setBusy(false) })
+    return () => { active = false }
+  }, [])
+
+  async function grant(e) {
+    e.preventDefault()
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const row = await grantJobEditor(userId, name)
+      setMembers(prev => [...prev, row])
+      setUserId(''); setName('')
+      setNotice('Job Editor access granted.')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  async function revoke(member) {
+    if (!window.confirm('Remove Job Editor access for ' + member.display_name + '? Their published jobs will remain.')) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      await revokeJobEditor(member.user_id)
+      setMembers(prev => prev.filter(m => m.user_id !== member.user_id))
+      setNotice('Job Editor access removed.')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  return (
+    <section className="panel">
+      <div className="panel-head-row">
+        <h2 className="panel-title">Team Access</h2>
+        <a className="action-btn secondary" href="#/editor">Open Job Editor Portal</a>
+      </div>
+      <p className="panel-intro">Editors can publish and edit their own vacancies, but cannot delete jobs, archive jobs, mark jobs as featured, manage team access, or view messages and subscribers.</p>
+      <p className="panel-intro">First create a separate user in Supabase Authentication → Users. Copy their User UID below. Share their private sign-in credentials separately.</p>
+      <form className="contact-form" onSubmit={grant}>
+        <label>Team member name
+          <input required maxLength={100} value={name} onChange={e => setName(e.target.value)} placeholder="Team member name" />
+        </label>
+        <label>Supabase User UID
+          <input required value={userId} onChange={e => setUserId(e.target.value)} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+        </label>
+        <button className="load-more-btn" disabled={busy} type="submit">Grant Job Editor Access</button>
+      </form>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      {notice && <p className="form-success" role="status">{notice}</p>}
+      {!members.length && !busy && !error && <p className="panel-intro">No job editors have been added.</p>}
+      <div className="admin-job-list">{members.map(member => (
+        <article key={member.user_id} className="admin-job-item">
+          <div><h3>{member.display_name}</h3><p>User UID: {member.user_id}</p></div>
+          <button type="button" className="action-btn secondary" disabled={busy} onClick={() => revoke(member)}>Remove Access</button>
+        </article>
+      ))}</div>
+    </section>
+  )
+}

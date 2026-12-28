@@ -16,6 +16,7 @@ const BlogPostPage = lazy(() => import('./pages/BlogPostPage'))
 const TermsPage = lazy(() => import('./pages/TermsPage'))
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage'))
 const PostJobPage = lazy(() => import('./pages/PostJobPage'))
+const JobEditorPage = lazy(() => import('./pages/JobEditorPage'))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
 const DepartmentsPage = lazy(() => import('./pages/DepartmentsPage'))
 const DepartmentJobsPage = lazy(() => import('./pages/DepartmentJobsPage'))
@@ -106,6 +107,7 @@ function AppContent() {
               <Route path="/jobs/newspaper/:value" element={<TaxonomyJobsPage mode="newspaper" />} />
               <Route path="/job/:id" element={<JobDetailPage />} />
               <Route path="/admin" element={<PostJobPage />} />
+              <Route path="/editor" element={<JobEditorPage />} />
               <Route path="/archives" element={<ArchivesPage />} />
               <Route path="/blog" element={<BlogPage />} />
               <Route path="/blog/:id" element={<BlogPostPage />} />
@@ -123,8 +125,8 @@ function AppContent() {
               onConfirm={onConfirmBookmark}
               isBookmarked={isPageBookmarked}
             />
-            {location.pathname !== '/contact' && location.pathname !== '/admin' && <FeedbackPrompt />}
-            {location.pathname !== '/admin' && (
+            {location.pathname !== '/contact' && location.pathname !== '/admin' && location.pathname !== '/editor' && <FeedbackPrompt />}
+            {location.pathname !== '/admin' && location.pathname !== '/editor' && (
               <section className="disclaimer-strip">
                 <p>
                   Pakistan Jobs Hub provides vacancy information for job seekers. Always verify the original employer notice, eligibility and closing date before applying. Pakistan Jobs Hub is not the hiring authority.

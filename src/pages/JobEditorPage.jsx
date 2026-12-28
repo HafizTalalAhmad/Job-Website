@@ -1,0 +1,206 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import Breadcrumbs from '../components/Breadcrumbs'
+import RecordPagination from '../components/RecordPagination'
+import { hasSupabaseAuthConfig } from '../lib/supabaseAuth'
+import { changeEditorPassword, fetchCurrentEditor, loginEditor, logoutEditor } from '../lib/editorAuth'
+import { editEditorJob, fetchEditorJobs, publishEditorJob } from '../lib/editorJobsApi'
+import { validatePosterFile } from '../lib/jobsApi'
+import { pakistanToday, publicationError, jobStatus, statusLabels } from '../utils/jobQuality'
+import { paginate } from '../utils/pagination'
+
+function emptyForm() {
+  return {
+    title: '', organization: '', type: 'government', city: '', province: '', country: 'In Pakistan',
+    category: '', industry: '', employmentType: 'Full Time', source: '', postDate: pakistanToday(),
+    deadline: '', summary: '', description: '', jobPositions: '', keywords: '', applyProcedure: '',
+    applyLink: '', posterImage: '', posterPath: '', isFeatured: false, isArchived: false
+  }
+}
+const field = (key, label, inputType = 'text', required = true) => ({ key, label, inputType, required })
+const fields = [
+  field('title', 'Job title'), field('organization', 'Employer / department'), field('city', 'City'),
+  field('province', 'Province / region'), field('category', 'Profession / category'),
+  field('industry', 'Industry'), field('source', 'Source / newspaper'), field('postDate', 'Post date', 'date'),
+  field('deadline', 'Application deadline', 'date'), field('applyLink', 'Original official notice / application URL', 'url')
+]
+const employmentTypes = ['Full Time', 'Part Time', 'Contract', 'Internship', 'Remote']
+const textAreas = [
+  field('summary', 'Short summary'), field('description', 'Full job description'),
+  field('jobPositions', 'Job positions (one per line)'), field('keywords', 'Keywords (one per line)', 'text', false),
+  field('applyProcedure', 'How to apply')
+]
+
+export default function JobEditorPage() {
+  const [user, setUser] = useState(null)
+  const [checking, setChecking] = useState(true)
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [changeOpen, setChangeOpen] = useState(false)
+  const [form, setForm] = useState(emptyForm)
+  const [editId, setEditId] = useState('')
+  const [file, setFile] = useState(null)
+  const [fileKey, setFileKey] = useState(0)
+  const [verified, setVerified] = useState(false)
+  const [jobs, setJobs] = useState([])
+  const [inventoryReady, setInventoryReady] = useState(false)
+  const [reload, setReload] = useState(0)
+  const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const update = (key, value) => {
+    setForm(old => ({ ...old, [key]: value }))
+    setVerified(false)
+  }
+  function clearForm() {
+    setForm(emptyForm()); setEditId(''); setFile(null); setFileKey(k => k + 1); setVerified(false)
+  }
+  useEffect(() => {
+    let active = true
+    fetchCurrentEditor().then(value => { if (active) setUser(value) })
+      .catch(() => { if (active) setError('Unable to verify your team session.') })
+      .finally(() => { if (active) setChecking(false) })
+    return () => { active = false }
+  }, [])
+  useEffect(() => {
+    let active = true
+    setJobs([]); setInventoryReady(false)
+    if (user) fetchEditorJobs().then(rows => {
+      if (active) { setJobs(rows); setInventoryReady(true) }
+    }).catch(err => { if (active) setError(err.message) })
+    return () => { active = false }
+  }, [user, reload])
+  async function signIn(e) {
+    e.preventDefault(); setError(''); setNotice(''); setBusy(true)
+    try { setUser(await loginEditor(email.trim(), password)); setPassword('') }
+    catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  async function signOut() {
+    setError(''); setNotice(''); setUser(null); clearForm(); setPassword('')
+    setNewPassword(''); setConfirmPassword(''); setChangeOpen(false)
+    try { await logoutEditor() } catch (err) { setError(err.message) }
+  }
+  async function changePassword(e) {
+    e.preventDefault(); setError(''); setNotice('')
+    if (newPassword !== confirmPassword) { setError('Passwords do not match.'); return }
+    setBusy(true)
+    try {
+      await changeEditorPassword(newPassword)
+      setNewPassword(''); setConfirmPassword(''); setChangeOpen(false)
+      setNotice('Password changed successfully.')
+    } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  async function submit(e) {
+    e.preventDefault(); setError(''); setNotice('')
+    if (!verified || !inventoryReady) { setError('Confirm the original vacancy and wait for your jobs to load.'); return }
+    const input = { ...form, id: editId, requirements: form.jobPositions, posterFile: file }
+    const issue = publicationError(input, jobs, pakistanToday())
+    if (issue) { setError(issue); return }
+    setBusy(true)
+    try {
+      const current = await fetchCurrentEditor()
+      if (!current || current.id !== user.id) { setUser(null); clearForm(); throw new Error('Your Job Editor access is no longer active.') }
+      const saved = editId ? await editEditorJob(editId, input) : await publishEditorJob(input)
+      setJobs(prev => [saved, ...prev.filter(job => job.id !== saved.id)])
+      setNotice(editId ? 'Job updated successfully.' : 'Job published successfully.')
+      clearForm()
+    } catch (err) { setError(err.message || 'Unable to save the job.') } finally { setBusy(false) }
+  }
+  function onEdit(job) {
+    setForm({ ...emptyForm(), ...job, jobPositions: (job.jobPositions || []).join('\n'), keywords: (job.keywords || []).join('\n') })
+    setEditId(job.id); setFile(null); setFileKey(k => k + 1); setVerified(false); setError(''); setNotice('')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  const jobPage = useMemo(() => paginate(jobs.filter(job => (job.title + ' ' + job.organization + ' ' + job.city).toLowerCase().includes(search.toLowerCase())), page, 20), [jobs, search, page])
+
+  if (checking) return <main className="container page-block"><section className="panel" role="status">Checking team session…</section></main>
+  if (!user) return (
+    <main className="container page-block">
+      <Breadcrumbs />
+      <section className="panel">
+        <h1 className="panel-title">Job Editor Login</h1>
+        <p className="panel-intro">Sign in with your individual team account to publish jobs. Administrator accounts use the <a href="#/admin">admin login</a>.</p>
+        {hasSupabaseAuthConfig ? <form className="contact-form" onSubmit={signIn}>
+          <label>Email<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+          <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} /></label>
+          <button className="load-more-btn" disabled={busy} type="submit">{busy ? 'Signing in…' : 'Sign In'}</button>
+        </form> : <p className="form-error">Team authentication is not configured.</p>}
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </section>
+    </main>
+  )
+  return (
+    <main className="container page-block">
+      <Breadcrumbs />
+      <section className="panel">
+        <div className="panel-head-row"><h1 className="panel-title">Job Editor Dashboard</h1>
+          <div className="admin-toolbar">
+            <span>{user.email}</span>
+            <button className="action-btn secondary" type="button" disabled={busy} onClick={() => setChangeOpen(v => !v)}>Change Password</button>
+            <button className="action-btn secondary" type="button" disabled={busy} onClick={signOut}>Sign Out</button>
+          </div>
+        </div>
+        <p className="panel-intro">Your verified vacancies publish directly. You can update your own postings; only an administrator can delete, archive or feature a job.</p>
+        {changeOpen && <form className="contact-form" onSubmit={changePassword}>
+          <label>New password<input type="password" autoComplete="new-password" minLength={12} required value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label>
+          <label>Confirm new password<input type="password" autoComplete="new-password" minLength={12} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
+          <button className="load-more-btn" disabled={busy} type="submit">Save Password</button>
+        </form>}
+      </section>
+      <section className="panel">
+        <h2 className="panel-title">{editId ? 'Edit Your Job' : 'Publish a Job'}</h2>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        {notice && <p className="form-success" role="status">{notice}</p>}
+        {!inventoryReady && <p className="panel-intro">Your job inventory must load before publishing. <button type="button" className="action-btn secondary" disabled={busy} onClick={() => { setError(''); setReload(r => r + 1) }}>Reload Jobs</button></p>}
+        <form className="contact-form" onSubmit={submit}>
+          <label>Job sector<select value={form.type} onChange={e => update('type', e.target.value)}>
+            <option value="government">Government</option><option value="private">Private</option>
+          </select></label>
+          <label>Employment type<select value={form.employmentType} onChange={e => update('employmentType', e.target.value)}>
+            {employmentTypes.map(option => <option key={option}>{option}</option>)}
+          </select></label>
+          {fields.map(({ key, label, inputType, required }) => <label key={key}>{label}
+            <input type={inputType} required={required} value={form[key]} onChange={e => update(key, e.target.value)} />
+          </label>)}
+          {textAreas.map(({ key, label, required }) => <label key={key}>{label}
+            <textarea required={required} value={form[key]} rows={key === 'description' ? 5 : 3} onChange={e => update(key, e.target.value)} />
+          </label>)}
+          <label>Advertisement poster (optional)
+            <input key={fileKey} type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => {
+              const chosen = e.target.files?.[0]
+              if (!chosen) { setFile(null); return }
+              try { validatePosterFile(chosen); setFile(chosen); setVerified(false); setError('') }
+              catch (err) { setFile(null); setError(err.message); e.target.value = '' }
+            }} />
+            <small>JPEG, PNG, WebP or GIF — up to 5 MB.</small>
+          </label>
+          {form.posterImage && !file && <div className="admin-poster-preview"><img src={form.posterImage} alt="Current job poster" />
+            <button className="action-btn secondary" type="button" onClick={() => { update('posterImage', ''); update('posterPath', '') }}>Remove poster from this job</button>
+          </div>}
+          {file && <label className="checkbox-row"><input type="checkbox" checked={Boolean(form.preservePosterOriginal)} onChange={e => update('preservePosterOriginal', e.target.checked)} /> Keep the original poster file</label>}
+          <label className="checkbox-row"><input type="checkbox" required checked={verified} onChange={e => setVerified(e.target.checked)} />
+            I verified the original employer notice, link and application deadline.</label>
+          <div className="admin-form-actions">
+            <button type="submit" className="load-more-btn" disabled={busy || !inventoryReady || !verified}>{busy ? 'Saving…' : editId ? 'Update Job' : 'Publish Job'}</button>
+            {editId && <button className="action-btn secondary" type="button" disabled={busy} onClick={clearForm}>Cancel Edit</button>}
+          </div>
+        </form>
+      </section>
+      <section className="panel">
+        <h2 className="panel-title">My Posted Jobs</h2>
+        <label>Search your jobs<input type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} /></label>
+        {!jobPage.total && inventoryReady && <p className="panel-intro">No matching posted jobs.</p>}
+        <div className="admin-job-list">{jobPage.items.map(job => <article className="admin-job-item" key={job.id}>
+          <div><h3>{job.title}</h3><p>{job.organization} | {job.city} | {statusLabels[jobStatus(job)]}</p></div>
+          <div className="admin-job-actions"><a className="action-btn secondary" href={'#/job/' + job.id}>View</a>
+            {!job.isArchived && <button type="button" className="action-btn secondary" disabled={busy} onClick={() => onEdit(job)}>Edit</button>}
+          </div>
+        </article>)}</div>
+        <RecordPagination label="My posted jobs" page={jobPage} onChange={setPage} />
+      </section>
+    </main>
+  )
+}

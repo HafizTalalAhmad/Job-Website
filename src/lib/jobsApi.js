@@ -58,8 +58,8 @@ function headers() {
   }
 }
 
-async function protectedHeaders() {
-  const accessToken = await getAdminAccessToken()
+async function protectedHeaders(getAccessToken = getAdminAccessToken) {
+  const accessToken = await getAccessToken()
   if (!accessToken) {
     throw new Error('Admin login required. Sign in to continue.')
   }
@@ -237,7 +237,7 @@ async function optimizePosterFile(file, options = {}) {
   }
 }
 
-async function uploadPosterImage(file, { preserveOriginal = false } = {}) {
+async function uploadPosterImage(file, { preserveOriginal = false, getAccessToken, editor = false } = {}) {
   validatePosterFile(file)
 
   if (!hasSupabaseConfig) {
@@ -253,13 +253,13 @@ async function uploadPosterImage(file, { preserveOriginal = false } = {}) {
   if (!preserveOriginal) file = await optimizePosterFile(file)
   validatePosterFile(file)
   const extension = POSTER_TYPES[file.type]
-  const path = `posters/${crypto.randomUUID()}.${extension}`
+  const path = `${editor ? "editors" : "posters"}/${crypto.randomUUID()}.${extension}`
   const uploadResponse = await fetch(
     `${SUPABASE_URL}/storage/v1/object/${SUPABASE_POSTER_BUCKET}/${path}`,
     {
       method: 'POST',
       headers: {
-        ...(await protectedHeaders()),
+        ...(await protectedHeaders(getAccessToken)),
         'Content-Type': file.type || 'application/octet-stream',
         'x-upsert': 'false'
       },
@@ -379,7 +379,7 @@ async function fetchPublicJobs({ scope = 'all', day, includeId, signal } = {}) {
   return rows.map(mapRowToJob).sort((a, b) => String(b.postDate || '').localeCompare(String(a.postDate || '')) || a.id.localeCompare(b.id))
 }
 
-async function createPublicJob(jobInput) {
+async function createPublicJob(jobInput, { getAccessToken, editor = false } = {}) {
   jobInput = { ...jobInput, applyLink: validateHttpUrl(jobInput.applyLink) }
   if (!hasSupabaseConfig) {
     requireLocalDemo()
@@ -393,7 +393,7 @@ async function createPublicJob(jobInput) {
   const jobPositions = normalizeRequirements(jobInput.jobPositions || jobInput.requirements)
   const poster =
     jobInput.posterFile
-      ? await uploadPosterImage(jobInput.posterFile, { preserveOriginal: jobInput.preservePosterOriginal === true })
+      ? await uploadPosterImage(jobInput.posterFile, { preserveOriginal: jobInput.preservePosterOriginal === true, getAccessToken, editor })
       : { posterImage: jobInput.posterImage || '', posterPath: jobInput.posterPath || '' }
   const payload = {
     title: jobInput.title,
@@ -427,7 +427,7 @@ async function createPublicJob(jobInput) {
     {
       method: 'POST',
       headers: {
-        ...(await protectedHeaders()),
+        ...(await protectedHeaders(getAccessToken)),
         Prefer: 'return=representation'
       },
       body: JSON.stringify(payload)
@@ -436,7 +436,7 @@ async function createPublicJob(jobInput) {
 
   if (!response.ok) {
     const message = await response.text()
-    if (jobInput.posterFile) await cleanupUnreferencedPoster(poster.posterPath)
+    if (!editor && jobInput.posterFile) await cleanupUnreferencedPoster(poster.posterPath)
     throw new Error(message || `Failed to create job: ${response.status}`)
   }
 
@@ -445,7 +445,7 @@ async function createPublicJob(jobInput) {
   return mapRowToJob(rows[0])
 }
 
-async function updatePublicJob(jobId, jobInput) {
+async function updatePublicJob(jobId, jobInput, { getAccessToken, editor = false } = {}) {
   jobInput = { ...jobInput, applyLink: validateHttpUrl(jobInput.applyLink) }
   if (!hasSupabaseConfig) {
     requireLocalDemo()
@@ -461,7 +461,7 @@ async function updatePublicJob(jobId, jobInput) {
 
   const lookup = await fetch(
     `${SUPABASE_URL}/rest/v1/jobs_public?select=poster_path&id=eq.${encodeURIComponent(jobId)}&limit=1`,
-    { headers: await protectedHeaders() }
+    { headers: await protectedHeaders(getAccessToken) }
   )
   if (!lookup.ok) throw new Error('Unable to verify the existing job.')
   const existing = (await lookup.json())[0]
@@ -472,7 +472,7 @@ async function updatePublicJob(jobId, jobInput) {
   const jobPositions = normalizeRequirements(jobInput.jobPositions || jobInput.requirements)
   const poster =
     jobInput.posterFile
-      ? await uploadPosterImage(jobInput.posterFile, { preserveOriginal: jobInput.preservePosterOriginal === true })
+      ? await uploadPosterImage(jobInput.posterFile, { preserveOriginal: jobInput.preservePosterOriginal === true, getAccessToken, editor })
       : { posterImage: jobInput.posterImage || '', posterPath: jobInput.posterPath || '' }
   const payload = {
     title: jobInput.title,
@@ -506,7 +506,7 @@ async function updatePublicJob(jobId, jobInput) {
     {
       method: 'PATCH',
       headers: {
-        ...(await protectedHeaders()),
+        ...(await protectedHeaders(getAccessToken)),
         Prefer: 'return=representation'
       },
       body: JSON.stringify(payload)
@@ -515,16 +515,16 @@ async function updatePublicJob(jobId, jobInput) {
 
   if (!response.ok) {
     const message = await response.text()
-    if (jobInput.posterFile) await cleanupUnreferencedPoster(poster.posterPath)
+    if (!editor && jobInput.posterFile) await cleanupUnreferencedPoster(poster.posterPath)
     throw new Error(message || `Failed to update job: ${response.status}`)
   }
 
   const rows = await response.json()
   if (rows.length !== 1) {
-    if (jobInput.posterFile) await cleanupUnreferencedPoster(poster.posterPath)
+    if (!editor && jobInput.posterFile) await cleanupUnreferencedPoster(poster.posterPath)
     throw new Error('Job update was not confirmed.')
   }
-  if (oldPosterPath && oldPosterPath !== poster.posterPath) await cleanupUnreferencedPoster(oldPosterPath)
+  if (!editor && oldPosterPath && oldPosterPath !== poster.posterPath) await cleanupUnreferencedPoster(oldPosterPath)
   return mapRowToJob(rows[0])
 }
 
@@ -895,6 +895,7 @@ async function triggerJobAlert(job) {
 export {
   hasSupabaseConfig,
   validatePosterFile,
+  mapRowToJob,
   optimizePosterFile,
   fetchPublicJobs,
   createPublicJob,
