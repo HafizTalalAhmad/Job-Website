@@ -219,3 +219,85 @@ test('alert request passes only canonical job ID with administrator token', asyn
   assert.deepEqual(JSON.parse(calls[0].body), { jobId: 'job-id' })
   assert.equal(calls[0].headers.Authorization, 'Bearer admin-token')
 })
+
+test('public job inventory fetch retrieves >1000 records even below requested API batch size', async () => {
+  const rows = Array.from({length: 1251}, (_, i) => ({
+    id: '00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'),
+    title: 'Vacancy ' + i, post_date: '2026-12-28'
+  }))
+  const { api, calls } = await harness({ handle: (call) => {
+    const url = new URL(call.url)
+    assert.equal(url.searchParams.get('order'), 'id.asc')
+    assert.equal(url.searchParams.get('limit'), '250')
+    const cursor = url.searchParams.get('id')?.replace('gt.', '') || ''
+    return response(rows.filter(row => row.id > cursor).slice(0, 137))
+  }})
+  const jobs = await api.fetchPublicJobs()
+  assert.equal(jobs.length, 1251)
+  assert.equal(new Set(jobs.map(job => job.id)).size, 1251)
+  assert.ok(calls.length > 5)
+  assert.ok(calls.every(call => call.method === 'GET' && call.headers.Authorization === 'Bearer anon-test'))
+})
+
+test('public browsing filters archived and expired records; direct closed links fetch one record', async () => {
+  const open = {id:'00000000-0000-4000-8000-000000000001',post_date:'2026-12-27',deadline:'2026-12-31',is_archived:false}
+  const closed = {id:'00000000-0000-4000-8000-000000000002',post_date:'2026-12-01',deadline:'2026-12-10',is_archived:true}
+  const { api, calls } = await harness({handle: call => {
+    const url = new URL(call.url)
+    if (url.searchParams.get('id') === 'eq.' + closed.id) return response([closed])
+    assert.equal(url.searchParams.get('is_archived'), 'eq.false')
+    assert.equal(url.searchParams.get('deadline'), 'gte.2026-12-28')
+    assert.equal(url.searchParams.get('post_date'), 'lte.2026-12-28')
+    return response(url.searchParams.has('id') ? [] : [open])
+  }})
+  const jobs = await api.fetchPublicJobs({scope:'open',day:'2026-12-28',includeId:closed.id})
+  assert.deepEqual(Array.from(jobs,job=>job.id),[open.id,closed.id])
+  assert.equal(calls.length,3)
+  assert.equal(new URL(calls[2].url).searchParams.get('limit'),'1')
+})
+
+test('failed and repeated batches do not silently return incomplete inventory', async () => {
+  let n = 0
+  const row = {id:'same-id',post_date:'2026-12-28'}
+  const repeated = await harness({handle:()=>response([row])})
+  await assert.rejects(repeated.api.fetchPublicJobs(),/repeated ID/)
+  const failed = await harness({handle:()=>++n===1 ? response([row]) : response({error:'failed'},500)})
+  await assert.rejects(failed.api.fetchPublicJobs(),/Failed to fetch jobs/)
+})
+
+test('large static posters use smaller high-quality WebP; no savings and failures keep original', async () => {
+  const { api } = await harness()
+  const original = new File([new Uint8Array(800000)],'poster.jpg',{type:'image/jpeg'})
+  let closed = false
+  const canvas = {
+    width:0,height:0,
+    getContext:()=>({drawImage(){}}),
+    toBlob:(callback,type,quality)=>{assert.equal(type,'image/webp');assert.equal(quality,0.92);callback(new Blob([new Uint8Array(150000)],{type}))}
+  }
+  const options = {decode:async()=>({width:2000,height:4000,close(){closed=true}}),makeCanvas:()=>canvas,FileType:File}
+  const optimized = await api.optimizePosterFile(original, options)
+  assert.equal(optimized.type,'image/webp')
+  assert.equal(optimized.name,'poster.webp')
+  assert.equal(optimized.size,150000)
+  assert.equal(canvas.height,2800)
+  assert.equal(canvas.width,1400)
+  assert.ok(closed)
+  canvas.toBlob = cb=>cb(new Blob([new Uint8Array(750000)],{type:'image/webp'}))
+  assert.equal(await api.optimizePosterFile(original,options),original)
+  assert.equal(await api.optimizePosterFile(original,{...options,decode:async()=>{throw Error('unsupported')}}),original)
+  const small = new File([new Uint8Array(50000)],'small.jpg',{type:'image/jpeg'})
+  assert.equal(await api.optimizePosterFile(small,options),small)
+  const gif = new File([new Uint8Array(600000)],'animated.gif',{type:'image/gif'})
+  assert.equal(await api.optimizePosterFile(gif,options),gif)
+})
+
+test('animated PNGs retain the source image', async () => {
+  const {api}=await harness()
+  const bytes = new Uint8Array(300000)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(8,8)
+  view.setUint32(12,0x6163544c) // acTL
+  const original=new File([bytes],'animated.png',{type:'image/png'})
+  const result=await api.optimizePosterFile(original,{decode:async()=>{throw Error('not expected')},makeCanvas:()=>({}),FileType:File})
+  assert.equal(result,original)
+})
