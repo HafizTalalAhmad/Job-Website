@@ -1,6 +1,6 @@
 import { jobStatus, pakistanToday, safeApplyUrl, duplicateKey } from '../src/utils/jobQuality.js'
 
-export const origin = 'https://www.pakistanjobservice.com'
+export const origin = 'https://pakistanjobservice.com'
 export const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
 const jsonScript = value => JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026')
 const clean = value => typeof value === 'string' ? value.trim() : ''
