@@ -95,3 +95,26 @@ test('editor portal cannot call administrator team-management helpers with an ed
   await assert.rejects(h.auth.grantJobEditor(uid, 'Another editor'), /Administrator sign-in required/)
   await assert.rejects(h.auth.revokeJobEditor(uid), /Administrator sign-in required/)
 })
+
+test('individual featured access is read from verified membership, not user metadata', async () => {
+  let enabled = true
+  const h = await harness(call => {
+    if (call.url.includes('/job_editors?')) return response([{ user_id: uid, can_feature_jobs: enabled }])
+    if (call.url.includes('/auth/v1/token')) return response(session)
+    if (call.url.includes('/auth/v1/user')) return response(user)
+    if (call.url.endsWith('/jobs_public') && call.method === 'POST') {
+      const payload = JSON.parse(call.body)
+      assert.equal(payload.is_featured, true)
+      assert.equal(payload.is_archived, false)
+      return response([{ id: uid, ...payload }])
+    }
+    throw Error('unexpected request: ' + call.url)
+  })
+  const editor = await h.auth.loginEditor(user.email, 'password')
+  assert.equal(editor.canFeatureJobs, true)
+  const created = await h.api.publishEditorJob({ title: 'Job', organization: 'Employer', applyLink: 'https://njp.gov.pk/', isFeatured: true, isArchived: true }, { canFeatureJobs: editor.canFeatureJobs })
+  assert.equal(created.isFeatured, true)
+  await assert.rejects(h.auth.setJobEditorFeaturedAccess(uid, true), /Administrator sign-in required/)
+  enabled = false
+  assert.equal((await h.auth.fetchCurrentEditor()).canFeatureJobs, false)
+})
