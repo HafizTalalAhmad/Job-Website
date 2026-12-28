@@ -27,5 +27,9 @@ jobs:
         env:
           VITE_ENABLE_CONSENT_ANALYTICS: 'true'
         run: npx vite build --config e2e/analytics-vite.config.mjs
+      - name: Verify consent UI with an intercepted synthetic vendor tag
+        env:
+          MOCK_ANALYTICS_TAG: 'true'
+        run: node e2e/analytics-browser.mjs
       - name: Verify browser privacy without forwarding analytics events
         run: node e2e/analytics-browser.mjs
