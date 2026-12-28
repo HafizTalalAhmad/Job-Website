@@ -145,3 +145,12 @@ export function withSearchConsoleVerification(html, token) {
   if (/name=["']google-site-verification["']/i.test(html)) throw new Error('Homepage already contains a Google verification tag.')
   return html.replace(/<\/head>/i, '<meta name="google-site-verification" content="'+token+'">\n</head>')
 }
+
+// Inert AdSense ownership metadata; no script, cookie or advertising request.
+export function withAdSenseVerification(html, publisherId) {
+  if (!publisherId) return html
+  adsTxt(publisherId) // enforce the same validated publisher identifier
+  if (!/<\/head>/i.test(html)) throw new Error('Page has no closing head element.')
+  if (/name=["']google-adsense-account["']/i.test(html)) throw new Error('Page already contains an AdSense verification tag.')
+  return html.replace(/<\/head>/i, '<meta name="google-adsense-account" content="ca-'+publisherId+'">\n</head>')
+}
