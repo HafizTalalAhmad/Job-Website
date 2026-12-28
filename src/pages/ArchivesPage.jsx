@@ -1,13 +1,16 @@
 import React, { useMemo, useState } from 'react'
-import { groupArchivesByMonth } from '../utils/jobs'
+import { paginate } from '../utils/pagination'
+import RecordPagination from '../components/RecordPagination'
+import { groupArchivesByMonth, sortJobs } from '../utils/jobs'
 import ArchiveList from '../components/ArchiveList'
 import Breadcrumbs from '../components/Breadcrumbs'
 import { useJobs } from '../context/JobsContext'
 
 function ArchivesPage() {
-  const { archivedJobs } = useJobs()
+  const { archivedJobs, isLoadingJobs, jobsError } = useJobs()
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
+  const [pageNumber, setPageNumber] = useState(1)
 
   const rangedJobs = useMemo(() => {
     return archivedJobs.filter((job) => {
@@ -19,7 +22,8 @@ function ArchivesPage() {
     })
   }, [archivedJobs, fromDate, toDate])
 
-  const archiveGroups = groupArchivesByMonth(rangedJobs)
+  const page = useMemo(() => paginate(sortJobs(rangedJobs, 'latest'), pageNumber, 50), [rangedJobs, pageNumber])
+  const archiveGroups = useMemo(() => groupArchivesByMonth(page.items), [page])
 
   return (
     <main className="container page-block">
@@ -30,15 +34,18 @@ function ArchivesPage() {
         <div className="archive-filter-row">
           <label>
             From Date
-            <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            <input type="date" value={fromDate} onChange={(e) => { setFromDate(e.target.value); setPageNumber(1) }} />
           </label>
           <label>
             To Date
-            <input type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+            <input type="date" value={toDate} onChange={(e) => { setToDate(e.target.value); setPageNumber(1) }} />
           </label>
         </div>
       </section>
-      <ArchiveList archiveGroups={archiveGroups} />
+      {isLoadingJobs ? <section className="panel" role="status">Loading archived vacancies…</section> :
+       jobsError ? <section className="panel" role="alert">Unable to load archived vacancies. Please refresh and try again.</section> :
+       !page.total ? <section className="panel">No archived vacancies match this date range.</section> :
+       <><ArchiveList archiveGroups={archiveGroups} /><RecordPagination label="Archive" page={page} onChange={setPageNumber} /></>}
     </main>
   )
 }
