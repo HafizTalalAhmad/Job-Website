@@ -9,7 +9,7 @@ create function auth.jwt() returns jsonb language sql stable as $$ select coales
 create function auth.uid() returns uuid language sql stable as $$ select (auth.jwt()->>'sub')::uuid $$;
 create table auth.users(id uuid primary key);
 create table storage.buckets(id text primary key, public boolean not null, file_size_limit bigint, allowed_mime_types text[]);
-create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text not null,name text not null);
+create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text not null,name text not null,owner_id text);
 alter table storage.objects enable row level security;
 grant select, insert, update, delete on storage.objects to anon,authenticated,service_role;
 insert into storage.buckets values ('job-posters',true,null,null);
@@ -80,7 +80,7 @@ alter table public.admin_users add foreign key(user_id) references auth.users(id
 create view public.jobs_public_live_view as select * from public.jobs_public where not is_archived;
 create view public.jobs_public_archived_view as select * from public.jobs_public where is_archived;
 grant all on public.jobs_public_live_view,public.jobs_public_archived_view to anon,authenticated,service_role;
-insert into auth.users values ('00000000-0000-4000-8000-000000000001');
+insert into auth.users values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002');
 insert into public.admin_users(user_id) values ('00000000-0000-4000-8000-000000000001');
 create policy "admins manage jobs" on "public"."jobs_public" as PERMISSIVE for ALL to "authenticated" using ((EXISTS ( SELECT 1
    FROM admin_users
