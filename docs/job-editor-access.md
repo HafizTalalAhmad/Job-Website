@@ -22,3 +22,6 @@ In Team Access, select **Grant Featured Access** beside an existing editor. That
 
 ## Archive permission
 In Team Access, select **Grant Archive Access** next to an editor. They can use **Archive Job** under My Posted Jobs for their own active or expired, unarchived listings. This removes the vacancy from active listings without deleting any data. Archived jobs cannot be edited, restored, or deleted by editors; only administrators can restore them. The archive operation cannot change any job content or feature flags. **Revoke Archive Access** stops future archive operations and does not restore previously archived jobs.
+
+## All-job management
+Administrators may select **Grant All-Job Access** for an editor. This includes editing, featuring, archiving, and restoring any vacancy, including those posted by others, from the same Job Editor portal. Restoring requires a verified current vacancy and full server-side publication checks. Archived listings can be repaired before restoration. Job managers cannot permanently delete records or posters, grant permissions, access private subscriber/contact/alert data, or approve collected candidates. Revoke All-Job Access returns the member to their separately configured own-job permissions.

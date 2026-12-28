@@ -3,7 +3,7 @@ import Breadcrumbs from '../components/Breadcrumbs'
 import RecordPagination from '../components/RecordPagination'
 import { hasSupabaseAuthConfig } from '../lib/supabaseAuth'
 import { changeEditorPassword, fetchCurrentEditor, loginEditor, logoutEditor } from '../lib/editorAuth'
-import { archiveEditorJob, editEditorJob, fetchEditorJobs, publishEditorJob } from '../lib/editorJobsApi'
+import { archiveEditorJob, editEditorJob, fetchEditorJobs, publishEditorJob, restoreEditorJob } from '../lib/editorJobsApi'
 import { validatePosterFile } from '../lib/jobsApi'
 import { requestPasswordSetup } from '../lib/authSetup'
 import { pakistanToday, publicationError, jobStatus, statusLabels } from '../utils/jobQuality'
@@ -70,7 +70,7 @@ export default function JobEditorPage() {
   useEffect(() => {
     let active = true
     setJobs([]); setInventoryReady(false)
-    if (user) fetchEditorJobs().then(rows => {
+    if (user) fetchEditorJobs({ allJobs: user.canManageAllJobs }).then(rows => {
       if (active) { setJobs(rows); setInventoryReady(true) }
     }).catch(err => { if (active) setError(err.message) })
     return () => { active = false }
@@ -112,10 +112,10 @@ export default function JobEditorPage() {
     try {
       const current = await fetchCurrentEditor()
       if (!current || current.id !== user.id) { setUser(null); clearForm(); throw new Error('Your Job Editor access is no longer active.') }
-      if (current.canFeatureJobs !== user.canFeatureJobs) {
+      if (current.canFeatureJobs !== user.canFeatureJobs || current.canManageAllJobs !== user.canManageAllJobs || current.canArchiveJobs !== user.canArchiveJobs) {
         setUser(current); setVerified(false);
         setForm(previous => ({ ...previous, isFeatured: editId ? Boolean(jobs.find(job => job.id === editId)?.isFeatured) : false }));
-        throw new Error("Your featured-job permission changed. Please review the updated access and try again.")
+        throw new Error("Your job-management permission changed. Please review the updated access and try again.")
       }
       const saved = editId ? await editEditorJob(editId, input) : await publishEditorJob(input, { canFeatureJobs: current.canFeatureJobs })
       setJobs(prev => [saved, ...prev.filter(job => job.id !== saved.id)])
@@ -124,7 +124,7 @@ export default function JobEditorPage() {
     } catch (err) { setError(err.message || 'Unable to save the job.') } finally { setBusy(false) }
   }
   async function archive(job) {
-    if (!user.canArchiveJobs || job.isArchived || !window.confirm('Archive "' + job.title + '"? It will be removed from active listings. Only an administrator can restore it.')) return
+    if (!user.canArchiveJobs || job.isArchived || !window.confirm('Archive "' + job.title + '"? It will be removed from active listings. Only administrators and authorized job managers can restore it.')) return
     setBusy(true); setError(''); setNotice('')
     try {
       const archived = await archiveEditorJob(job.id)
@@ -134,6 +134,20 @@ export default function JobEditorPage() {
     } catch (err) {
       setError(err.message || 'Unable to archive the job.')
     } finally { setBusy(false) }
+  }
+  async function restore(job) {
+    if (!user.canManageAllJobs || !job.isArchived) return
+    const issue = publicationError({ ...job, isArchived: false }, jobs, pakistanToday())
+    if (issue) { setError(issue); return }
+    if (!window.confirm('Restore "' + job.title + '" to active listings? Confirm that the employer notice and application deadline are current.')) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const restored = await restoreEditorJob(job.id)
+      setJobs(prev => prev.map(row => row.id === restored.id ? restored : row))
+      if (editId === job.id) clearForm()
+      setNotice('Job restored successfully.')
+    } catch (err) { setError(err.message || 'Unable to restore the job.') }
+    finally { setBusy(false) }
   }
   function onEdit(job) {
     setForm({ ...emptyForm(), ...job, jobPositions: (job.jobPositions || []).join('\n'), keywords: (job.keywords || []).join('\n') })
@@ -166,14 +180,14 @@ export default function JobEditorPage() {
     <main className="container page-block">
       <Breadcrumbs />
       <section className="panel">
-        <div className="panel-head-row"><h1 className="panel-title">Job Editor Dashboard</h1>
+        <div className="panel-head-row"><h1 className="panel-title">{user.canManageAllJobs ? "Job Manager Dashboard" : "Job Editor Dashboard"}</h1>
           <div className="admin-toolbar">
             <span>{user.email}</span>
             <button className="action-btn secondary" type="button" disabled={busy} onClick={() => setChangeOpen(v => !v)}>Change Password</button>
             <button className="action-btn secondary" type="button" disabled={busy} onClick={signOut}>Sign Out</button>
           </div>
         </div>
-        <p className="panel-intro">Your verified vacancies publish directly. You can update your own postings. Only administrators can delete or restore jobs. {user.canArchiveJobs ? 'You can archive your own postings.' : 'Archiving requires separate administrator-granted permission.'} {user.canFeatureJobs ? 'You can also feature or unfeature your own jobs.' : 'Featured jobs require separate administrator-granted permission.'}</p>
+        <p className="panel-intro">{user.canManageAllJobs ? 'You can publish, edit, feature, archive and restore all jobs. Only administrators can permanently delete jobs or manage team access.' : <>Your verified vacancies publish directly. You can update your own postings. Only administrators can delete jobs. {user.canArchiveJobs ? 'You can archive your own postings.' : 'Archiving requires separate administrator-granted permission.'} {user.canFeatureJobs ? 'You can also feature or unfeature your own jobs.' : 'Featured jobs require separate administrator-granted permission.'}</>}</p>
         {changeOpen && <form className="contact-form" onSubmit={changePassword}>
           <label>New password<input type="password" autoComplete="new-password" minLength={12} required value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label>
           <label>Confirm new password<input type="password" autoComplete="new-password" minLength={12} required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} /></label>
@@ -221,18 +235,20 @@ export default function JobEditorPage() {
         </form>
       </section>
       <section className="panel">
-        <h2 className="panel-title">My Posted Jobs</h2>
-        {notice === 'Job archived successfully.' && <p className="form-success" role="status">{notice}</p>}
-        <label>Search your jobs<input type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} /></label>
+        <h2 className="panel-title">{user.canManageAllJobs ? "All Posted Jobs" : "My Posted Jobs"}</h2>
+        {(notice === 'Job archived successfully.' || notice === 'Job restored successfully.') && <p className="form-success" role="status">{notice}</p>}
+        {error && <p className="form-error">{error}</p>}
+        <label>{user.canManageAllJobs ? "Search all jobs" : "Search your jobs"}<input type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(1) }} /></label>
         {!jobPage.total && inventoryReady && <p className="panel-intro">No matching posted jobs.</p>}
         <div className="admin-job-list">{jobPage.items.map(job => <article className="admin-job-item" key={job.id}>
           <div><h3>{job.title}</h3><p>{job.organization} | {job.city} | {statusLabels[jobStatus(job)]}{job.isFeatured && !job.isArchived ? " | Featured" : ""}</p></div>
           <div className="admin-job-actions"><a className="action-btn secondary" href={'#/job/' + job.id}>View</a>
-            {!job.isArchived && <button type="button" className="action-btn secondary" disabled={busy} onClick={() => onEdit(job)}>Edit</button>}
+            {(!job.isArchived || user.canManageAllJobs) && <button type="button" className="action-btn secondary" disabled={busy} onClick={() => onEdit(job)}>Edit</button>}
             {user.canArchiveJobs && !job.isArchived && <button type="button" className="action-btn secondary" disabled={busy} onClick={() => archive(job)}>Archive Job</button>}
+            {user.canManageAllJobs && job.isArchived && <button type="button" className="action-btn secondary" disabled={busy} onClick={() => restore(job)}>Restore Job</button>}
           </div>
         </article>)}</div>
-        <RecordPagination label="My posted jobs" page={jobPage} onChange={setPage} />
+        <RecordPagination label={user.canManageAllJobs ? "All posted jobs" : "My posted jobs"} page={jobPage} onChange={setPage} />
       </section>
     </main>
   )
