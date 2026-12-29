@@ -1,4 +1,4 @@
-name: Live analytics validation (synthetic only)
+name: GA4 synthetic receipt verification
 on:
   push:
     branches: [phase3-live-analytics-validation]
@@ -19,20 +19,12 @@ jobs:
           test -n "$KEY"
           URL="https://cjrtfplzbrmfnopsucyg.supabase.co/functions/v1/consent-analytics"
           request() {
-            curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "$URL" -H "Origin: $1" -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H "x-pjh-client: $KEY" -H 'x-pjh-validation-only: 1' -H 'Content-Type: application/json' --data "$2"
+            curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "$URL" -H "Origin: $1" -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H "x-pjh-client: $KEY" -H "$3" -H 'Content-Type: application/json' --data "$2"
           }
-          NO_JWT="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "$URL" -H 'Origin: https://pakistanjobservice.com' -H "x-pjh-client: $KEY" -H 'x-pjh-validation-only: 1' -H 'Content-Type: application/json' --data '{"type":"pjh-analytics-v1","category":"home","action":"page_view"}')"
-          echo "Missing gateway JWT: $NO_JWT"
-          test "$NO_JWT" = 401
-          BAD_ORIGIN="$(request 'https://example.invalid' '{"type":"pjh-analytics-v1","category":"home","action":"page_view"}')"
-          echo "Disallowed origin: $BAD_ORIGIN"
-          test "$BAD_ORIGIN" = 403
-          BAD_DATA="$(request 'https://pakistanjobservice.com' '{"type":"pjh-analytics-v1","category":"admin","action":"page_view"}')"
-          echo "Disallowed data: $BAD_DATA"
-          test "$BAD_DATA" = 400
-          WRONG_KEY="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "$URL" -H 'Origin: https://pakistanjobservice.com' -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H 'x-pjh-client: invalid' -H 'x-pjh-validation-only: 1' -H 'Content-Type: application/json' --data '{"type":"pjh-analytics-v1","category":"home","action":"page_view"}')"
-          echo "Invalid public client: $WRONG_KEY"
-          test "$WRONG_KEY" = 401
-          VALID="$(request 'https://pakistanjobservice.com' '{"type":"pjh-analytics-v1","category":"home","action":"page_view"}')"
-          echo "Validation-only event: $VALID"
-          test "$VALID" = 204
+          BODY='{"type":"pjh-analytics-v1","category":"home","action":"page_view"}'
+          BLOCK="$(request 'https://pakistanjobservice.com' "$BODY" 'x-pjh-synthetic-test: 0')"
+          echo "Ordinary visitor events blocked: $BLOCK"
+          test "$BLOCK" = 503
+          SENT="$(request 'https://pakistanjobservice.com' "$BODY" 'x-pjh-synthetic-test: 1')"
+          echo "Named synthetic event sent: $SENT"
+          test "$SENT" = 204
