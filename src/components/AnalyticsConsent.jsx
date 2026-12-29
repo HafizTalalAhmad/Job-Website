@@ -34,7 +34,7 @@ export default function AnalyticsConsent({ location }) {
     const controller=new AbortController(); pending.current.add(controller)
     // Fixed destination, public anon credential only; never forward session credentials or URL/referrer.
     fetch('https://cjrtfplzbrmfnopsucyg.supabase.co/functions/v1/consent-analytics',{
-      method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey,Authorization:'Bearer '+publicKey},
+      method:'POST',headers:{'Content-Type':'application/json',apikey:publicKey,Authorization:'Bearer '+publicKey,'x-pjh-client':publicKey},
       credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',body:JSON.stringify(payload),signal:controller.signal
     }).catch(()=>{}).finally(()=>pending.current.delete(controller))
   }

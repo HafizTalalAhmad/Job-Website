@@ -15,10 +15,10 @@ await context.route(origin+'/**',async route=>{
 await context.route(url=>url.origin!==origin,async route=>{
  const req=route.request()
  if(req.url()!==endpoint){external.push(req.url());return route.abort()}
- const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type'}
+ const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'authorization, apikey, content-type, x-pjh-client'}
  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers})
  assert.equal(req.method(),'POST')
- const h=req.headers();assert.equal(h.authorization,'Bearer qa-public-key');assert.equal(h.apikey,'qa-public-key');assert.ok(!h.cookie);assert.ok(!h.referer)
+ const h=req.headers();assert.equal(h.authorization,'Bearer qa-public-key');assert.equal(h.apikey,'qa-public-key');assert.equal(h['x-pjh-client'],'qa-public-key');assert.ok(!h.cookie);assert.ok(!h.referer)
  events.push(JSON.parse(req.postData()))
  return route.fulfill({status:204,headers})
 })

@@ -9,4 +9,4 @@ async function claimQuota(): Promise<boolean> {
   if(!response.ok)throw Error('quota unavailable')
   return (await response.json())===true
 }
-Deno.serve(makeHandler({anonKey:Deno.env.get('SUPABASE_ANON_KEY'),mode:Deno.env.get('PJH_ANALYTICS_MODE'),secret:Deno.env.get('PJH_GA_API_SECRET'),measurementId:Deno.env.get('PJH_GA_MEASUREMENT_ID'),claimQuota}))
+Deno.serve(makeHandler({anonKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqcnRmcGx6YnJtZm5vcHN1Y3lnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM0NjE1NDksImV4cCI6MjA4OTAzNzU0OX0.y0Xi6LEFoBvJyDvF68NCIFphdOtQ8VU5kCA4TSRKlYA",mode:Deno.env.get('PJH_ANALYTICS_MODE'),secret:Deno.env.get('PJH_GA_API_SECRET'),measurementId:Deno.env.get('PJH_GA_MEASUREMENT_ID'),claimQuota}))
