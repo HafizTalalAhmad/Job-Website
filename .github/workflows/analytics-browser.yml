@@ -4,7 +4,8 @@ on:
     paths:
       - 'src/components/AnalyticsConsent.jsx'
       - 'src/lib/analyticsPolicy.js'
-      - 'public/analytics-frame.html'
+      - 'supabase/functions/consent-analytics/**'
+      - 'supabase/analytics/**'
       - 'e2e/analytics-*'
       - '.github/workflows/analytics-browser.yml'
   workflow_dispatch:
@@ -26,10 +27,7 @@ jobs:
       - name: Compile isolated synthetic fixture (not production)
         env:
           VITE_ENABLE_CONSENT_ANALYTICS: 'true'
+          VITE_SUPABASE_ANON_KEY: qa-public-key
         run: npx vite build --config e2e/analytics-vite.config.mjs
-      - name: Verify consent UI with an intercepted synthetic vendor tag
-        env:
-          MOCK_ANALYTICS_TAG: 'true'
-        run: node e2e/analytics-browser.mjs
-      - name: Verify browser privacy without forwarding analytics events
+      - name: Verify consent-only browser relay with synthetic requests
         run: node e2e/analytics-browser.mjs
