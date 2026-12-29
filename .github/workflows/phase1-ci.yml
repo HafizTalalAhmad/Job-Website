@@ -91,5 +91,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261229185001_aggregate_traffic_counters.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/aggregate_traffic.sql
 
-          psql -v ON_ERROR_STOP=1 -f supabase/sql/official-vacancy-review.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261229191451_official_vacancy_review_queue.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/collected_candidate_authorization.sql
