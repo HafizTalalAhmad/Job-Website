@@ -63,7 +63,7 @@ export default function AnalyticsConsent({ location }) {
   if (!ANALYTICS_ENABLED) return null
   return <>
     {category && (choice === null || settings) && <section className="panel" aria-label="Optional analytics settings" style={{padding: '1rem', margin: '1rem 0'}}>
-      <p>Allow optional Google Analytics to measure public vacancy page views and application-link clicks? Only a broad page category and event type are sent, without account details, search terms or application URLs. Rejecting does not affect website access. Advertising remains disabled. <Link to="/privacy">Privacy policy</Link>.</p>
+      <p>Allow optional Google Analytics to measure public vacancy page views and application-link clicks? Only a broad page category and event type are sent, without account details, search terms or application URLs. Rejecting does not affect website access. Anonymous combined site counts are measured separately without cookies or visitor identifiers. Advertising remains disabled. <Link to="/privacy">Privacy policy</Link>.</p>
       <button type="button" className="action-btn secondary" onClick={() => save('deny')}>Reject analytics</button>{' '}
       <button type="button" className="action-btn" onClick={() => save('allow')}>Allow analytics</button>
       {storageError && <p role="status">Your choice could not be saved. Analytics stays disabled.</p>}
