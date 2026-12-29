@@ -30,6 +30,7 @@ jobs:
           VITE_SUPABASE_POSTER_BUCKET: job-posters
           SEARCH_CONSOLE_VERIFICATION: ${{ vars.SEARCH_CONSOLE_VERIFICATION }}
           ADSENSE_PUBLISHER_ID: ${{ vars.ADSENSE_PUBLISHER_ID }}
+          VITE_ENABLE_CONSENT_ANALYTICS: ${{ vars.VITE_ENABLE_CONSENT_ANALYTICS }}
         run: |
           npm run build
           node scripts/build-seo.mjs
