@@ -83,7 +83,7 @@ function page({title, description, path, body, schema, index = true}) {
     '<style>' + css + '</style></head><body><header><nav><strong>' + link('/', 'Pakistan Jobs Hub') +
     '</strong>' + link('/vacancies/', 'Vacancies') + link('/#/jobs/government', 'Government jobs') + link('/#/jobs/private', 'Private jobs') +
     '</nav></header><main>' + body + '</main><footer>' + link('/#/about','About') + ' · ' + link('/#/contact','Contact') + ' · ' +
-    link('/#/privacy','Privacy') + ' · ' + link('/#/terms','Terms') + '<p>Pakistan Jobs Hub is an independent job information service, not a hiring authority.</p></footer></body></html>\n'
+    link('/#/privacy','Privacy') + ' · ' + link('/#/terms','Terms') + '<p>Pakistan Jobs Hub is an independent job information service, not a hiring authority.</p></footer><script type="module" src="/pjh-aggregate.js"></script></body></html>\n'
 }
 
 function detail(job, today) {
