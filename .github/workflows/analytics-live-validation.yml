@@ -1,4 +1,4 @@
-name: GA4 synthetic receipt verification
+name: Analytics production mode safety checks
 on:
   push:
     branches: [phase3-live-analytics-validation]
@@ -21,10 +21,13 @@ jobs:
           request() {
             curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "$URL" -H "Origin: $1" -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H "x-pjh-client: $KEY" -H "$3" -H 'Content-Type: application/json' --data "$2"
           }
-          BODY='{"type":"pjh-analytics-v1","category":"home","action":"page_view"}'
-          BLOCK="$(request 'https://pakistanjobservice.com' "$BODY" 'x-pjh-synthetic-test: 0')"
-          echo "Ordinary visitor events blocked: $BLOCK"
-          test "$BLOCK" = 503
-          SENT="$(request 'https://pakistanjobservice.com' "$BODY" 'x-pjh-synthetic-test: 1')"
-          echo "Named synthetic event sent: $SENT"
-          test "$SENT" = 204
+          INVALID='{"type":"pjh-analytics-v1","category":"admin","action":"page_view"}'
+          SAFE_REJECT="$(request 'https://pakistanjobservice.com' "$INVALID" 'x-pjh-synthetic-test: 0')"
+          echo "Production mode rejects administrator category: $SAFE_REJECT"
+          test "$SAFE_REJECT" = 400
+          VAL_REJECT="$(request 'https://pakistanjobservice.com' "$INVALID" 'x-pjh-validation-only: 1')"
+          echo "Validation-only request rejected in production: $VAL_REJECT"
+          test "$VAL_REJECT" = 409
+          TEST_REJECT="$(request 'https://pakistanjobservice.com' "$INVALID" 'x-pjh-synthetic-test: 1')"
+          echo "Synthetic-only request rejected in production: $TEST_REJECT"
+          test "$TEST_REJECT" = 409
