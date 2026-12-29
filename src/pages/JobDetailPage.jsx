@@ -135,7 +135,7 @@ function JobDetailPage() {
                 </div>
 
                 <div className="detail-actions private-detail-actions">
-                  {canApply && <a href={applyUrl} target="_blank" rel="noreferrer" className="action-btn private-apply-main-btn">{applyButtonLabel}</a>}
+                  {canApply && <a href={applyUrl} data-pjh-application="true" target="_blank" rel="noreferrer" className="action-btn private-apply-main-btn">{applyButtonLabel}</a>}
                   <div className="private-side-actions">
                     <button
                       type="button"
@@ -261,7 +261,7 @@ function JobDetailPage() {
               <p><strong>Location:</strong> {job.city}, {provinceText}, {countryText}</p>
 
               <div className="detail-actions">
-                {canApply && <a href={applyUrl} target="_blank" rel="noreferrer" className="action-btn">{applyButtonLabel}</a>}
+                {canApply && <a href={applyUrl} data-pjh-application="true" target="_blank" rel="noreferrer" className="action-btn">{applyButtonLabel}</a>}
                 <Link to={parentTo} className="action-btn secondary">{backButtonLabel}</Link>
               </div>
             </aside>
@@ -307,7 +307,7 @@ function JobDetailPage() {
             <h2>{job.title}</h2>
             <p>{bottomApplyCopy}</p>
             <p>
-              <a href={applyUrl} target="_blank" rel="noreferrer">{applyUrl}</a>
+              <a href={applyUrl} data-pjh-application="true" target="_blank" rel="noreferrer">{applyUrl}</a>
             </p>
           </section>}
         </>

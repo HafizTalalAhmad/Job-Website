@@ -1,0 +1,33 @@
+name: Consent analytics browser checks
+on:
+  pull_request:
+    paths:
+      - 'src/components/AnalyticsConsent.jsx'
+      - 'src/lib/analyticsPolicy.js'
+      - 'supabase/functions/consent-analytics/**'
+      - 'supabase/analytics/**'
+      - 'e2e/analytics-*'
+      - '.github/workflows/analytics-browser.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium-privacy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false playwright@1.51.1
+      - run: npx playwright install --with-deps chromium
+      - name: Compile isolated synthetic fixture (not production)
+        env:
+          VITE_ENABLE_CONSENT_ANALYTICS: 'true'
+          VITE_SUPABASE_ANON_KEY: qa-public-key
+        run: npx vite build --config e2e/analytics-vite.config.mjs
+      - name: Verify consent-only browser relay with synthetic requests
+        run: node e2e/analytics-browser.mjs
