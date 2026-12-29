@@ -82,5 +82,5 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/tests/archive_editor_authorization.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/manager_editor_authorization.sql
 
-          psql -v ON_ERROR_STOP=1 -f supabase/analytics/relay_quota.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261229122834_consent_analytics_quota.sql
           psql -v ON_ERROR_STOP=1 -f supabase/tests/analytics_quota.sql
