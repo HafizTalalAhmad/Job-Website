@@ -1,3 +1,4 @@
+import { escapeCsvCell } from '../utils/csv'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Breadcrumbs from '../components/Breadcrumbs'
@@ -5,7 +6,7 @@ import RecordPagination from '../components/RecordPagination'
 import TeamAccessPanel from '../components/TeamAccessPanel'
 import { paginate } from '../utils/pagination'
 import { useJobs } from '../context/JobsContext'
-import { deleteContactMessage, deleteSubscriber, fetchContactMessages, fetchSubscribers, triggerJobAlert, updateContactMessage, updateSubscriber, validatePosterFile } from '../lib/jobsApi'
+import { deleteContactMessage, deleteSubscriber, fetchContactMessages, fetchSubscribers, triggerJobAlert, updateContactMessage, updateSubscriber, validatePosterFile, trustedPosterReference } from '../lib/jobsApi'
 import { fetchCurrentAdmin, hasSupabaseAuthConfig, isLocalDemo, loginAdmin, logoutAdmin } from '../lib/supabaseAuth'
 import { departmentDirectory } from '../data/departments'
 import { jobStatus, publicationError, pakistanToday, statusLabels } from '../utils/jobQuality'
@@ -188,14 +189,9 @@ function downloadCsv(filename, rows, columnOrder = null) {
     ? [...columnOrder, ...discoveredKeys.filter((key) => !columnOrder.includes(key))]
     : discoveredKeys
 
-  const escapeCell = (value) => {
-    const stringValue = Array.isArray(value) ? value.join(' | ') : String(value ?? '')
-    return `"${stringValue.replace(/"/g, '""')}"`
-  }
-
   const csv = [
-    keys.map(escapeCell).join(','),
-    ...rows.map((row) => keys.map((key) => escapeCell(row[key])).join(','))
+    keys.map(escapeCsvCell).join(','),
+    ...rows.map((row) => keys.map((key) => escapeCsvCell(row[key])).join(','))
   ].join('\n')
 
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -277,7 +273,7 @@ function parseImportBoolean(value) {
 function PostJobPage() {
   const ADMIN_PASSCODE = isLocalDemo ? import.meta.env.VITE_ADMIN_PASSCODE : ''
   const navigate = useNavigate()
-  const { publicJobs, addJob, editJob, removeJob, hasSupabaseConfig, today, isLoadingJobs, jobsError } = useJobs()
+  const { publicJobs, addJob, editJob, removeJob, hasSupabaseConfig, today, isLoadingJobs, jobsError, setAdminInventory } = useJobs()
   const [form, setForm] = useState(initialState)
   const [livePage, setLivePage] = useState(1)
   const [archivedPage, setArchivedPage] = useState(1)
@@ -782,6 +778,11 @@ function PostJobPage() {
       throw new Error(`Row ${rowIndex}: applyLink must be a valid http/https URL`)
     }
 
+    if (!normalized.isArchived && !normalized.jobPositions.length) throw new Error(`Row ${rowIndex}: enter at least one verified job position`)
+    if (hasSupabaseConfig && (normalized.posterImage || normalized.posterPath)) {
+      try { Object.assign(normalized, trustedPosterReference(normalized.posterImage, normalized.posterPath)) }
+      catch (error) { throw new Error(`Row ${rowIndex}: ${error.message}`) }
+    }
     return normalized
   }
 
@@ -2010,6 +2011,11 @@ function PostJobPage() {
   }, [])
 
   useEffect(() => {
+    setAdminInventory(isAuthorized)
+    return () => setAdminInventory(false)
+  }, [isAuthorized, setAdminInventory])
+
+  useEffect(() => {
     if (!isAuthorized) return
     loadMessages()
     loadSubscribers()
@@ -2288,7 +2294,7 @@ function PostJobPage() {
           <div className="admin-import-note">
             Required columns: `title`, `organization`, `city`, `province`, `category`, `industry`, `type`,
             `employmentType`, `source`, `postDate`, `deadline`, `summary`, `description`, `applyProcedure`, and
-            `applyLink`. Optional columns: `id`, `keywords`, `jobPositions`, `posterImage`, `isArchived`, `isFeatured`.
+            `applyLink`. Active jobs also require `jobPositions`. Optional columns: `id`, `keywords`, `posterImage`, `isArchived`, `isFeatured`.
           </div>
           {!!pendingImportRows.length && (
             <div className="admin-import-preview">

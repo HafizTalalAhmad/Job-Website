@@ -24,11 +24,13 @@ function dedupeJobs(allJobs) {
 
 function JobsProvider({ children }) {
   const [publicJobs, setPublicJobs] = useState([])
+  const [adminInventory, setAdminInventory] = useState(false)
   const [jobsError, setJobsError] = useState('')
   const [loadedKey, setLoadedKey] = useState('')
   const { pathname } = useLocation()
   const [today, setToday] = useState(pakistanToday)
-  const scope = (matchPath('/admin', pathname) || matchPath('/archives', pathname)) ? 'all' : 'open'
+  const isAdminRoute = Boolean(matchPath('/admin', pathname))
+  const scope = isAdminRoute ? (adminInventory ? 'admin' : 'locked') : matchPath('/archives', pathname) ? 'all' : 'open'
   const detailId = matchPath('/job/:id', pathname)?.params?.id || ''
   const requestKey = [scope, today, detailId].join('|')
   const isLoadingJobs = loadedKey !== requestKey
@@ -45,6 +47,11 @@ function JobsProvider({ children }) {
     const controller = new AbortController()
     setLoadedKey('')
     setJobsError('')
+    if (scope === 'locked') {
+      setPublicJobs([])
+      setLoadedKey(requestKey)
+      return () => controller.abort()
+    }
     fetchPublicJobs({ scope, day: today, includeId: detailId, signal: controller.signal })
       .then((rows) => {
         if (!mounted) return
@@ -65,12 +72,13 @@ function JobsProvider({ children }) {
     }
   }, [requestKey, scope, today, detailId])
 
-  const allJobs = useMemo(() => dedupeJobs([...(isLocalDemo ? seedJobs : []), ...publicJobs]), [publicJobs])
+  const visibleJobs = loadedKey === requestKey ? publicJobs : []
+  const allJobs = useMemo(() => dedupeJobs([...(isLocalDemo ? seedJobs : []), ...visibleJobs]), [visibleJobs])
   const jobs = useMemo(() => allJobs.filter((job) => jobStatus(job, today) === 'open'), [allJobs, today])
   const archivedJobs = useMemo(() => allJobs.filter((job) => ['archived', 'expired'].includes(jobStatus(job, today))), [allJobs, today])
 
   const requireInventory = () => {
-    if (scope !== 'all' || isLoadingJobs || jobsError) throw new Error('Wait for the complete job inventory to load before making changes.')
+    if (scope !== 'admin' || isLoadingJobs || jobsError) throw new Error('Wait for the complete job inventory to load before making changes.')
   }
 
   const addJob = async (jobInput) => {
@@ -100,7 +108,8 @@ function JobsProvider({ children }) {
         today,
         allJobs,
         archivedJobs,
-        publicJobs,
+        publicJobs: visibleJobs,
+        setAdminInventory,
         addJob,
         editJob,
         removeJob,

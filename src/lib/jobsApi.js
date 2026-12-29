@@ -50,6 +50,21 @@ function validateHttpUrl(value) {
   }
 }
 
+// Only existing poster objects from this project's own public bucket may be referenced.
+function trustedPosterReference(image, path = '') {
+  if (!image && !path) return { posterImage: '', posterPath: '' }
+  const prefix = `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_POSTER_BUCKET}/`
+  if (typeof image !== 'string' || !image.startsWith(prefix)) throw new Error('Upload a poster from your device or use a poster from this website.')
+  const objectPath = image.slice(prefix.length)
+  if (!/^(posters|editors)\/[0-9a-f-]{36}\.(jpg|png|webp|gif)$/.test(objectPath) ||
+      (path && path !== objectPath)) throw new Error('Invalid poster storage reference.')
+  return { posterImage: image, posterPath: objectPath }
+}
+
+function safePosterImage(image, path) {
+  try { return trustedPosterReference(image, path).posterImage } catch { return '' }
+}
+
 function headers() {
   return {
     apikey: SUPABASE_ANON_KEY,
@@ -121,7 +136,7 @@ function mapRowToJob(row) {
     applyProcedure: row.apply_procedure,
     applyLink: row.apply_link,
     keywords: normalizeKeywords(row.keywords),
-    posterImage: row.poster_image || row.poster_url || '',
+    posterImage: safePosterImage(row.poster_image || row.poster_url || '', row.poster_path || ''),
     posterPath: row.poster_path || '',
     isArchived: Boolean(row.is_archived),
     isFeatured: Boolean(row.is_featured)
@@ -328,6 +343,7 @@ async function fetchPublicJobs({ scope = 'all', day, includeId, signal } = {}) {
     return readLocalJobs()
   }
   if (scope === 'open' && !/^\d{4}-\d{2}-\d{2}$/.test(day || '')) throw new Error('Invalid vacancy filter date.')
+  const requestHeaders = scope === 'admin' ? await protectedHeaders() : headers()
   const rows = []
   const seen = new Set()
   let cursor = ''
@@ -343,7 +359,7 @@ async function fetchPublicJobs({ scope = 'all', day, includeId, signal } = {}) {
       endpoint.searchParams.set('deadline', 'gte.' + day)
       endpoint.searchParams.set('post_date', 'lte.' + day)
     }
-    const response = await fetch(endpoint.href, { headers: headers(), signal })
+    const response = await fetch(endpoint.href, { headers: requestHeaders, signal })
     if (!response.ok) throw new Error(`Failed to fetch jobs: ${response.status}`)
     const batch = await response.json()
     if (!Array.isArray(batch)) throw new Error('Invalid vacancy response.')
@@ -369,7 +385,7 @@ async function fetchPublicJobs({ scope = 'all', day, includeId, signal } = {}) {
     endpoint.searchParams.set('select', '*')
     endpoint.searchParams.set('id', 'eq.' + includeId)
     endpoint.searchParams.set('limit', '1')
-    const response = await fetch(endpoint.href, { headers: headers(), signal })
+    const response = await fetch(endpoint.href, { headers: requestHeaders, signal })
     if (!response.ok) throw new Error(`Failed to fetch vacancy: ${response.status}`)
     const detailRows = await response.json()
     if (!Array.isArray(detailRows) || detailRows.length > 1) throw new Error('Invalid vacancy detail response.')
@@ -394,7 +410,7 @@ async function createPublicJob(jobInput, { getAccessToken, editor = false } = {}
   const poster =
     jobInput.posterFile
       ? await uploadPosterImage(jobInput.posterFile, { preserveOriginal: jobInput.preservePosterOriginal === true, getAccessToken, editor })
-      : { posterImage: jobInput.posterImage || '', posterPath: jobInput.posterPath || '' }
+      : trustedPosterReference(jobInput.posterImage || '', jobInput.posterPath || '')
   const payload = {
     title: jobInput.title,
     organization: jobInput.organization,
@@ -473,7 +489,7 @@ async function updatePublicJob(jobId, jobInput, { getAccessToken, editor = false
   const poster =
     jobInput.posterFile
       ? await uploadPosterImage(jobInput.posterFile, { preserveOriginal: jobInput.preservePosterOriginal === true, getAccessToken, editor })
-      : { posterImage: jobInput.posterImage || '', posterPath: jobInput.posterPath || '' }
+      : trustedPosterReference(jobInput.posterImage || '', jobInput.posterPath || '')
   const payload = {
     title: jobInput.title,
     organization: jobInput.organization,
@@ -895,6 +911,7 @@ async function triggerJobAlert(job) {
 export {
   hasSupabaseConfig,
   validatePosterFile,
+  trustedPosterReference,
   mapRowToJob,
   optimizePosterFile,
   fetchPublicJobs,
