@@ -301,3 +301,24 @@ test('animated PNGs retain the source image', async () => {
   const result=await api.optimizePosterFile(original,{decode:async()=>{throw Error('not expected')},makeCanvas:()=>({}),FileType:File})
   assert.equal(result,original)
 })
+
+test('administrator inventory requires an admin session rather than anonymous reads', async () => {
+  const denied = await harness()
+  await assert.rejects(denied.api.fetchPublicJobs({scope:'admin'}),/Admin login required/)
+  assert.equal(denied.calls.length,0)
+  const allowed = await harness({currentSession:session(),handle:()=>response([])})
+  assert.equal((await allowed.api.fetchPublicJobs({scope:'admin'})).length,0)
+  assert.equal(allowed.calls[0].headers.Authorization,'Bearer admin-token')
+  await allowed.api.fetchPublicJobs({scope:'all'})
+  assert.equal(allowed.calls[1].headers.Authorization,'Bearer anon-test')
+})
+
+test('untrusted poster references fail before creation, invalid legacy links are not rendered', async () => {
+  const {api,calls}=await harness({currentSession:session()})
+  await assert.rejects(api.createPublicJob({...job,posterImage:'https://foreign.invalid/poster.png'}),/Upload a poster/)
+  assert.equal(calls.length,0)
+  assert.equal(api.mapRowToJob({poster_image:'https://foreign.invalid/poster.png'}).posterImage,'')
+  const path='posters/00000000-0000-4000-8000-000000000001.png'
+  const image='https://test.invalid/storage/v1/object/public/job-posters/'+path
+  assert.equal(api.mapRowToJob({poster_image:image,poster_path:path}).posterImage,image)
+})
