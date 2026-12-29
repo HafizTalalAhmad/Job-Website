@@ -11,7 +11,8 @@ async function rpc(name:string,body:unknown) {
   return await response.json()
 }
 Deno.serve(makeHandler({
-  anonKey:Deno.env.get('SUPABASE_ANON_KEY'),
+  // Match the site's deployed public legacy JWT (gateway JWT verification remains enabled).
+  anonKey:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNqcnRmcGx6YnJtZm5vcHN1Y3lnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzM0NjE1NDksImV4cCI6MjA4OTAzNzU0OX0.y0Xi6LEFoBvJyDvF68NCIFphdOtQ8VU5kCA4TSRKlYA",
   secret:Deno.env.get('PJH_GA_API_SECRET'),
   measurementId:Deno.env.get('PJH_GA_MEASUREMENT_ID'),
   record:(category:string,action:string)=>rpc('record_pjh_aggregate',{p_category:category,p_action:action}),
