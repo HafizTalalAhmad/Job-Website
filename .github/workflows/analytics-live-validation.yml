@@ -1,0 +1,32 @@
+name: Live analytics validation (synthetic only)
+on:
+  push:
+    branches: [phase3-live-analytics-validation]
+    paths: ['.github/workflows/analytics-live-validation.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check deployed relay with public anonymous configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          KEY="$(sed -n 's/^[[:space:]]*VITE_SUPABASE_ANON_KEY: //p' .github/workflows/pages-deploy.yml)"
+          test -n "$KEY"
+          URL="https://cjrtfplzbrmfnopsucyg.supabase.co/functions/v1/consent-analytics"
+          request() {
+            curl -sS --max-time 20 -o /dev/null -w '%{http_code}' -X POST "$URL" -H "Origin: $1" -H "Authorization: Bearer $KEY" -H "apikey: $KEY" -H 'Content-Type: application/json' --data "$2"
+          }
+          BAD_ORIGIN="$(request 'https://example.invalid' '{"type":"pjh-analytics-v1","category":"home","action":"page_view"}')"
+          echo "Disallowed origin: $BAD_ORIGIN"
+          test "$BAD_ORIGIN" = 403
+          BAD_DATA="$(request 'https://pakistanjobservice.com' '{"type":"pjh-analytics-v1","category":"admin","action":"page_view"}')"
+          echo "Disallowed data: $BAD_DATA"
+          test "$BAD_DATA" = 400
+          VALID="$(request 'https://pakistanjobservice.com' '{"type":"pjh-analytics-v1","category":"home","action":"page_view"}')"
+          echo "Validation-only event: $VALID"
+          test "$VALID" = 204
