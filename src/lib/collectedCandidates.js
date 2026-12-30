@@ -15,7 +15,7 @@ async function request(path,options={}){
 }
 export async function loadCandidates(status,offset,signal){
   if(!['pending','published','rejected'].includes(status)||!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid queue selection.')
-  return request('?select=id,source_url,draft,collected_at,status,review_note,reviewed_at,published_job_id&status=eq.'+status+'&order=collected_at.desc,id.desc&limit=21&offset='+offset,{signal})
+  return request('?select=id,source_url,draft,collected_at,collection_origin,status,review_note,reviewed_at,published_job_id&status=eq.'+status+'&order=collected_at.desc,id.desc&limit=21&offset='+offset,{signal})
 }
 export async function saveCandidate(source,draft){
   if(!sourceIsApproved(source))throw Error('Use a specific official NJP or public service commission notice URL.')

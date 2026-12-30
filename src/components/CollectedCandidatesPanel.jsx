@@ -34,7 +34,7 @@ export default function CollectedCandidatesPanel(){
     {error&&<p className="form-error" role="alert">{error}</p>}{message&&<p role="status">{message}</p>}
     {loading?<p role="status">Loading review queue…</p>:!rows.length?<p>No candidates in this queue.</p>:rows.slice(0,20).map(row=><article className="admin-message-item" key={row.id}>
       <h3>{row.draft.title}</h3><p>{row.draft.organization} · {row.draft.city} · Deadline {row.draft.deadline}</p>
-      <p>Collected {new Date(row.collected_at).toLocaleString()} · {row.status}</p>
+      <p>Collected {new Date(row.collected_at).toLocaleString()} · {row.collection_origin==='daily_collector'?'Daily official-source collection':'Administrator draft'} · {row.status}</p>
       <a target="_blank" rel="noreferrer" href={sourceIsApproved(row.source_url)?row.source_url:undefined}>Original official notice</a>
       <details><summary>Review stored vacancy details</summary><dl>{fields.map(([key,label])=><React.Fragment key={key}><dt>{label}</dt><dd style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{Array.isArray(row.draft[key])?row.draft[key].join('\n'):String(row.draft[key]??'')}</dd></React.Fragment>)}</dl></details>
       {row.review_note&&<p>Review note: {row.review_note}</p>}{row.reviewed_at&&<p>Reviewed: {new Date(row.reviewed_at).toLocaleString()}</p>}
