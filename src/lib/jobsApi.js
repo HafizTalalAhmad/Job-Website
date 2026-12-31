@@ -337,6 +337,57 @@ const JOB_BATCH_SIZE = 250
 const MAX_JOB_BATCHES = 1000
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// A vacancy route needs only its own row, including archived notices by direct link.
+// Use the same read-only anonymous API; never consult an administrator session.
+async function fetchPublicJobById(id, {signal} = {}) {
+  if (!hasSupabaseConfig) {
+    requireLocalDemo()
+    return readLocalJobs().find(job => job.id === id) || null
+  }
+  if (!UUID_PATTERN.test(id || '')) return null
+  const endpoint = new URL(`${SUPABASE_URL}/rest/v1/jobs_public`)
+  endpoint.searchParams.set('select','*')
+  endpoint.searchParams.set('id','eq.'+id)
+  endpoint.searchParams.set('limit','1')
+  const response = await fetch(endpoint.href,{headers:headers(),signal})
+  if (!response.ok) throw new Error(`Failed to fetch vacancy: ${response.status}`)
+  const rows = await response.json()
+  if (!Array.isArray(rows) || rows.length > 1 || (rows[0] && String(rows[0].id) !== id)) throw new Error('Invalid vacancy detail response.')
+  return rows.length ? mapRowToJob(rows[0]) : null
+}
+
+// Suggestions are optional: bounded queries for the same employer/category, not
+// a full inventory download. Only the display/status fields required are read.
+async function fetchRelatedPublicJobs(job, {day,signal} = {}) {
+  if (!hasSupabaseConfig) {
+    requireLocalDemo()
+    return readLocalJobs().filter(item=>item.id !== job.id && item.type === job.type &&
+      (item.category === job.category || item.organization === job.organization))
+  }
+  if (!UUID_PATTERN.test(job?.id || '') || !['government','private'].includes(job.type) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return []
+  const filters = [['organization',job.organization],['category',job.category]].filter(([,value])=>typeof value==='string' && value.trim() && value.length<=500 && !/[\u0000-\u001f\u007f]/.test(value))
+  const pages = await Promise.all(filters.map(async ([field,value])=>{
+    const endpoint = new URL(`${SUPABASE_URL}/rest/v1/jobs_public`)
+    endpoint.searchParams.set('select','id,title,organization,city,category,type,post_date,deadline,apply_link,is_archived')
+    endpoint.searchParams.set('id','neq.'+job.id)
+    endpoint.searchParams.set('type','eq.'+job.type)
+    endpoint.searchParams.set('is_archived','eq.false')
+    endpoint.searchParams.set('deadline','gte.'+day)
+    endpoint.searchParams.set('post_date','lte.'+day)
+    endpoint.searchParams.set(field,'eq.'+value)
+    endpoint.searchParams.set('order','post_date.desc,id.asc')
+    endpoint.searchParams.set('limit','4')
+    const response = await fetch(endpoint.href,{headers:headers(),signal})
+    if (!response.ok) throw new Error(`Failed to fetch related vacancies: ${response.status}`)
+    const rows = await response.json()
+    if (!Array.isArray(rows) || rows.length > 4) throw new Error('Invalid related vacancy response.')
+    return rows.filter(row=>UUID_PATTERN.test(row?.id || '') && row.id !== job.id && row.type === job.type && row.is_archived === false && row[field] === value)
+  }))
+  const unique = new Map(pages.flat().map(row=>[row.id,mapRowToJob(row)]))
+  return [...unique.values()].sort((a,b)=>String(b.postDate || '').localeCompare(String(a.postDate || '')) || a.id.localeCompare(b.id))
+}
+
 async function fetchPublicJobs({ scope = 'all', day, includeId, signal } = {}) {
   if (!hasSupabaseConfig) {
     requireLocalDemo()
@@ -915,6 +966,8 @@ export {
   mapRowToJob,
   optimizePosterFile,
   fetchPublicJobs,
+  fetchPublicJobById,
+  fetchRelatedPublicJobs,
   createPublicJob,
   updatePublicJob,
   deletePublicJob,

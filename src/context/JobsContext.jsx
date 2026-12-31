@@ -6,6 +6,8 @@ import {
   createPublicJob,
   deletePublicJob,
   fetchPublicJobs,
+  fetchPublicJobById,
+  fetchRelatedPublicJobs,
   hasSupabaseConfig,
   updatePublicJob
 } from '../lib/jobsApi'
@@ -30,8 +32,8 @@ function JobsProvider({ children }) {
   const { pathname } = useLocation()
   const [today, setToday] = useState(pakistanToday)
   const isAdminRoute = Boolean(matchPath('/admin', pathname))
-  const scope = isAdminRoute ? (adminInventory ? 'admin' : 'locked') : matchPath('/archives', pathname) ? 'all' : 'open'
   const detailId = matchPath('/job/:id', pathname)?.params?.id || ''
+  const scope = isAdminRoute ? (adminInventory ? 'admin' : 'locked') : detailId ? 'detail' : matchPath('/archives', pathname) ? 'all' : 'open'
   const requestKey = [scope, today, detailId].join('|')
   const isLoadingJobs = loadedKey !== requestKey
 
@@ -52,7 +54,28 @@ function JobsProvider({ children }) {
       setLoadedKey(requestKey)
       return () => controller.abort()
     }
-    fetchPublicJobs({ scope, day: today, includeId: detailId, signal: controller.signal })
+    if (scope === 'detail') {
+      fetchPublicJobById(detailId,{signal:controller.signal})
+        .then(job=>{
+          if (!mounted) return
+          setPublicJobs(job ? [job] : [])
+          setJobsError('')
+          setLoadedKey(requestKey)
+          // Render the selected, freshly verified vacancy before suggestions.
+          // A failed optional related query must not hide the selected vacancy.
+          if (job) fetchRelatedPublicJobs(job,{day:today,signal:controller.signal})
+            .then(related=>{ if (mounted) setPublicJobs([job,...related]) })
+            .catch(()=>{})
+        })
+        .catch(error=>{
+          if (!mounted) return
+          setPublicJobs([])
+          setJobsError(error.message || 'Unable to load vacancy.')
+          setLoadedKey(requestKey)
+        })
+      return ()=>{mounted=false;controller.abort()}
+    }
+    fetchPublicJobs({ scope, day: today, signal: controller.signal })
       .then((rows) => {
         if (!mounted) return
         setPublicJobs(rows)
@@ -105,6 +128,7 @@ function JobsProvider({ children }) {
     <JobsContext.Provider
       value={{
         jobs,
+        isDetailPage: scope === 'detail',
         today,
         allJobs,
         archivedJobs,

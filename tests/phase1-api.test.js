@@ -322,3 +322,54 @@ test('untrusted poster references fail before creation, invalid legacy links are
   const image='https://test.invalid/storage/v1/object/public/job-posters/'+path
   assert.equal(api.mapRowToJob({poster_image:image,poster_path:path}).posterImage,image)
 })
+
+test('individual open or archived vacancy uses exactly one anonymous ID lookup',async()=>{
+  const row={id:'00000000-0000-4000-8000-000000000001',title:'Selected job',is_archived:true}
+  const {api,calls}=await harness({handle:()=>response([row])})
+  assert.equal((await api.fetchPublicJobById(row.id)).id,row.id)
+  assert.equal(calls.length,1)
+  const url=new URL(calls[0].url)
+  assert.equal(url.searchParams.get('id'),'eq.'+row.id)
+  assert.equal(url.searchParams.get('limit'),'1')
+  assert.equal(url.searchParams.has('deadline'),false)
+  assert.equal(calls[0].headers.Authorization,'Bearer anon-test')
+  assert.equal(await api.fetchPublicJobById('invalid,id'),null)
+  assert.equal(calls.length,1)
+})
+test('individual missing and invalid responses fail closed',async()=>{
+  const id='00000000-0000-4000-8000-000000000001'
+  const missing=await harness({handle:()=>response([])})
+  assert.equal(await missing.api.fetchPublicJobById(id),null)
+  const wrong=await harness({handle:()=>response([{id:'wrong'}])})
+  await assert.rejects(wrong.api.fetchPublicJobById(id),/Invalid vacancy detail/)
+  const failed=await harness({handle:()=>response({},403)})
+  await assert.rejects(failed.api.fetchPublicJobById(id),/403/)
+})
+test('related vacancy queries are bounded, filtered, anonymous, deduplicated and lightweight',async()=>{
+  const current={id:'00000000-0000-4000-8000-000000000001',organization:'Agency, A & B',category:'Engineering',type:'government'}
+  const related={...current,id:'00000000-0000-4000-8000-000000000002',is_archived:false}
+  const {api,calls}=await harness({handle:call=>{
+    const query=new URL(call.url).searchParams
+    assert.equal(query.get('id'),'neq.'+current.id)
+    assert.equal(query.get('limit'),'4')
+    assert.equal(query.get('type'),'eq.government')
+    assert.equal(query.get('is_archived'),'eq.false')
+    assert.equal(query.get('deadline'),'gte.2027-01-01')
+    assert.equal(query.get('post_date'),'lte.2027-01-01')
+    assert.ok(query.get('organization')==='eq.'+current.organization || query.get('category')==='eq.'+current.category)
+    assert.ok(!query.get('select').includes('description'))
+    return response([related])
+  }})
+  const rows=await api.fetchRelatedPublicJobs(current,{day:'2027-01-01'})
+  assert.equal(calls.length,2)
+  assert.equal(rows.length,1)
+  assert.equal(rows[0].id,related.id)
+  assert.ok(calls.every(call=>call.headers.Authorization==='Bearer anon-test'))
+})
+test('related lookup errors remain separate from successful detail retrieval',async()=>{
+  const current={id:'00000000-0000-4000-8000-000000000001',organization:'Agency',category:'Engineering',type:'government'}
+  const {api}=await harness({handle:call=>new URL(call.url).searchParams.get('id')==='eq.'+current.id?response([current]):response({},503)})
+  const selected=await api.fetchPublicJobById(current.id)
+  assert.equal(selected.id,current.id)
+  await assert.rejects(api.fetchRelatedPublicJobs(selected,{day:'2027-01-01'}),/503/)
+})
