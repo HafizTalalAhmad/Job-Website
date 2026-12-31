@@ -3,10 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { useJobs } from '../context/JobsContext'
 
 function Header({ theme, onToggleTheme }) {
-  const { jobs } = useJobs()
+  const { jobs, isDetailPage } = useJobs()
   const navigate = useNavigate()
   const [keyword, setKeyword] = useState('')
-  const latestDate = [...jobs].sort((a, b) => (a.postDate < b.postDate ? 1 : -1))[0]?.postDate
+  const latestDate = isDetailPage ? undefined : [...jobs].sort((a, b) => (a.postDate < b.postDate ? 1 : -1))[0]?.postDate
 
   const onSearch = (event) => {
     event.preventDefault()
