@@ -4,6 +4,7 @@ import { sortJobs } from '../utils/jobs'
 import HeroSlider from '../components/HeroSlider'
 import FeaturedJobs from '../components/FeaturedJobs'
 import { useJobs } from '../context/JobsContext'
+import { blogPosts } from '../data/blogPosts'
 import { departmentDirectory } from '../data/departments'
 
 function HomePage() {
@@ -125,10 +126,10 @@ function HomePage() {
           </section>
 
           <section className="panel"><h2 className="panel-title">Official government vacancy sources</h2><p>Check the original notice and application deadline directly.</p><ul><li><a href="https://www.njp.gov.pk/" target="_blank" rel="noreferrer">National Jobs Portal (NJP)</a></li><li><a href="https://www.fpsc.gov.pk/" target="_blank" rel="noreferrer">Federal Public Service Commission (FPSC)</a></li><li><a href="https://www.ppsc.gop.pk/" target="_blank" rel="noreferrer">Punjab Public Service Commission (PPSC)</a></li><li><a href="https://spsc.gov.pk/" target="_blank" rel="noreferrer">Sindh Public Service Commission (SPSC)</a></li><li><a href="https://www.kppsc.gov.pk/advertisement" target="_blank" rel="noreferrer">Khyber Pakhtunkhwa Public Service Commission (KPPSC)</a></li><li><a href="https://www.bpsc.gob.pk/" target="_blank" rel="noreferrer">Balochistan Public Service Commission (BPSC)</a></li></ul></section>
+          <section className="panel"><h2 className="panel-title">Career and application guides</h2><ul>{blogPosts.slice(0, 3).map(post => <li key={post.id}><a href={`/career-guides/${post.id}/`}>{post.title}</a> — {post.excerpt}</li>)}</ul><a href="/career-guides/">View all career guides</a></section>
           <section className="about-strip top-align-block">
             <p>
-              <strong>About Us:</strong> Pakistan Jobs Hub is a public service style job portal that organizes newspaper and organization
-              job ads in a fast, readable format for job seekers across Pakistan.
+              <strong>About Us:</strong> Pakistan Jobs Hub is an independent job information service, not a government agency. <Link to="/about">Learn how we review and publish vacancies.</Link>
             </p>
           </section>
         </section>

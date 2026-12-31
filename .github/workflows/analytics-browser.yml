@@ -23,3 +23,8 @@ jobs:
         run: npx vite build --config e2e/analytics-vite.config.mjs
       - name: Verify consent-only browser relay with synthetic requests
         run: node e2e/analytics-browser.mjs
+
+      - name: Build public website for editorial smoke test
+        run: npm run build
+      - name: Verify responsive navigation and editorial routes without live requests
+        run: node e2e/editorial-browser.mjs

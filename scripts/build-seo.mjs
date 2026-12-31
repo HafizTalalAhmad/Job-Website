@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { generatePages, adsTxt, withSearchConsoleVerification, withAdSenseVerification } from './seo.mjs'
 
+import { generateEditorialPages } from './editorial.mjs'
 import { fetchIndexRows } from './index-data.mjs'
 export { fetchIndexRows } from './index-data.mjs'
 
@@ -10,7 +11,7 @@ async function main() {
   const dist = 'dist'
   await access(join(dist,'index.html'))
   const rows = await fetchIndexRows({url:process.env.VITE_SUPABASE_URL,key:process.env.VITE_SUPABASE_ANON_KEY})
-  const generated = generatePages(rows)
+  const generated = generatePages(rows, undefined, generateEditorialPages())
   // Publish browser-safe copies of the shared eligibility and public read code.
   const runtimeDir = join(dist,'vacancy-index')
   await mkdir(join(runtimeDir,'scripts'),{recursive:true})

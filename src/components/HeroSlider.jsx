@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import fpscImage from '../../img/FPSC.jfif'
 import ghqImage from '../../img/GHQ.jfif'
 import isprImage from '../../img/ISPR.jfif'
-import ppscImage from '../../img/ppscofficial_cover.jfif'
+import ppscImage from '../assets/department-logos-official/ppsc.ico'
 
 const slides = [
   {
@@ -60,7 +60,7 @@ function HeroSlider({ jobs = [] }) {
   return (
     <section className="hero-slider" aria-label="Homepage highlights">
       <Link to={activeSlide.cta} className={`hero-slide hero-slide-${activeSlide.tone}`} aria-label={activeSlide.department}>
-        <img src={activeSlide.image} alt={activeSlide.department} className="hero-slide-full-image" />
+        {activeSlide.tone === 'provincial' ? <span className="hero-compact-highlight"><img src={activeSlide.image} width="86" height="86" alt="" decoding="async" /><strong>{activeSlide.department}</strong><span>Browse current vacancies</span></span> : <img src={activeSlide.image} alt={activeSlide.department} className="hero-slide-full-image" decoding="async" /> }
       </Link>
       {!!latestNews.length && (
         <div className="hero-news-banner" aria-label="Latest news updates">

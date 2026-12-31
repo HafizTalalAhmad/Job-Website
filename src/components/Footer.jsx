@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { createSubscriber } from '../lib/jobsApi'
-import SocialButtons from './SocialButtons'
 import { importantLinks } from '../data/siteLinks'
 
 function Footer() {
@@ -34,7 +33,7 @@ function Footer() {
           <span className="footer-kicker">Pakistan Government Jobs Portal</span>
           <h3>Pakistan Jobs Hub</h3>
           <p>Browse published government and private sector vacancies in Pakistan.</p>
-          <SocialButtons className="footer-social-buttons" />
+          <Link to="/about">About Pakistan Jobs Hub</Link>
         </section>
 
         <section className="footer-links">
@@ -70,7 +69,7 @@ function Footer() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Enter your email"
+              aria-label="Email for future alerts" autoComplete="email" placeholder="Enter your email"
               required
             />
             <button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Saving...' : 'Subscribe'}</button>
@@ -81,9 +80,10 @@ function Footer() {
       </div>
 
       <div className="container footer-row">
-        <p>Copyright 2025-2026 Pakistan Jobs Hub. All Rights Reserved.</p>
+        <p>Copyright 2025-{new Date().getFullYear()} Pakistan Jobs Hub. All Rights Reserved.</p>
         <div className="footer-mini-links">
-          <Link to="/blog">Blog</Link>
+          <a href="/career-guides/">Career Guides</a>
+          <Link to="/about">About</Link>
           <Link to="/terms">Terms</Link>
           <Link to="/privacy">Privacy</Link>
           <Link to="/archives">Archives</Link>

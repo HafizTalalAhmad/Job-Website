@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import Breadcrumbs from '../components/Breadcrumbs'
-import SocialButtons from '../components/SocialButtons'
+import { Link } from 'react-router-dom'
+import { contactIntro } from '../data/editorial'
 import { createContactMessage, createSubscriber } from '../lib/jobsApi'
 
 function ContactPage() {
@@ -60,11 +61,11 @@ function ContactPage() {
       <section className="panel contact-modern">
         <div className="contact-left">
           <h1 className="panel-title">Contact Us</h1>
-          <p className="panel-intro">Send your query regarding jobs, posting issues, sponsorship enquiries or suggestions.</p>
+          <p className="panel-intro">{contactIntro}</p>
           <form className="contact-form" onSubmit={handleSubmit}>
             <input
               type="text"
-              placeholder="Full Name"
+              aria-label="Full name" autoComplete="name" placeholder="Full Name"
               maxLength={120}
               value={form.fullName}
               onChange={(e) => onChange('fullName', e.target.value)}
@@ -72,7 +73,7 @@ function ContactPage() {
             />
             <input
               type="email"
-              placeholder="Email Address"
+              aria-label="Email address" autoComplete="email" placeholder="Email Address"
               maxLength={254}
               value={form.email}
               onChange={(e) => onChange('email', e.target.value)}
@@ -80,14 +81,14 @@ function ContactPage() {
             />
             <input
               type="text"
-              placeholder="Subject"
+              aria-label="Subject" placeholder="Subject"
               maxLength={200}
               value={form.subject}
               onChange={(e) => onChange('subject', e.target.value)}
               required
             />
             <textarea
-              placeholder="Message"
+              aria-label="Message" placeholder="Message"
               maxLength={5000}
               rows="6"
               value={form.message}
@@ -98,16 +99,15 @@ function ContactPage() {
               {isSubmitting ? 'Submitting...' : 'Submit'}
             </button>
           </form>
-          {submitted && <p className="form-success">Your message has been submitted.</p>}
-          {submitError && <p className="form-error">{submitError}</p>}
+          {submitted && <p className="form-success" role="status">Your message has been submitted.</p>}
+          {submitError && <p className="form-error" role="alert">{submitError}</p>}
         </div>
 
         <aside className="contact-right">
           <h3>Contact Information</h3>
           <p>Please use the contact form to reach the site administrator.</p>
 
-          <h4>Follow Us</h4>
-          <SocialButtons className="contact-socials" />
+          <p>See our <Link to="/privacy">Privacy Policy</Link> for how submitted information is handled.</p>
 
           <div className="contact-subscribe">
             <h4>Register for future job alerts</h4>
@@ -117,7 +117,7 @@ function ContactPage() {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email"
+                aria-label="Email for future alerts" autoComplete="email" placeholder="Enter your email"
                   maxLength={254}
                 required
               />

@@ -1,4 +1,47 @@
 export const blogPosts = [
+{
+  "id": "verify-government-job-notice",
+  "title": "How to verify a Pakistani government job advertisement",
+  "category": "Application safety",
+  "date": "January 1, 2027",
+  "excerpt": "A practical checklist to identify the original notice, confirm eligibility and avoid fake recruitment offers.",
+  "content": [
+    "Start with the hiring organisation named in the notice. Federal public service vacancies may be listed through FPSC or the National Jobs Portal; provincial commission vacancies have their own official portals. A department may also advertise directly. Follow the employer’s original announcement rather than treating a forwarded image or a repost as proof that a vacancy exists.",
+    "Record the advertisement number, exact post title, grade if stated, closing date, application channel and eligibility conditions. Compare these details with the official notice. If an amendment or cancellation is published, follow the latest official instruction. Do not assume that a vacancy is open just because a screenshot is recent.",
+    "Check domicile, quota, age limits, qualifications and experience separately. A degree that sounds similar to the stated requirement may not be accepted; ask the recruiting body if the equivalence is unclear. Read the instructions for supporting evidence and any official fee before applying.",
+    "Be cautious about messages promising selection, asking for a deposit to release an offer, or requesting sensitive documents through an unofficial chat account. An official application fee, where applicable, should be paid only through the exact method specified in the original notice. Do not send passwords, one-time codes or banking credentials to a recruiter.",
+    "Keep a copy of the notice and confirmation of your submitted application. If a Pakistan Jobs Hub listing differs from the original, report the listing link and the relevant official notice through Contact Us. We are an independent information service and cannot decide eligibility or guarantee selection."
+  ]
+},
+{
+  "id": "application-document-checklist",
+  "title": "A document checklist for job applications in Pakistan",
+  "category": "Application guides",
+  "date": "January 1, 2027",
+  "excerpt": "Organise your educational records, experience evidence and application confirmations without exposing unnecessary personal information.",
+  "content": [
+    "Make a private folder for your own job search. Store your CV, academic certificates, transcripts, professional qualifications and experience letters in separate subfolders. For each application, make a checklist from the actual notice rather than sending every document you own.",
+    "Read the requirements for identity, domicile, photographs and equivalence carefully. These vary between employers and recruitment schemes. Supply identity documents only when the official application process requires them. Never publish your CNIC or scans of certificates in a public comment or send them to an unverified contact.",
+    "Review the spelling of your name, dates, qualification titles and employment periods across your CV and supporting records. If a discrepancy is genuine, document it honestly and follow the employer’s clarification procedure. Do not alter a certificate or claim experience you cannot support.",
+    "Before uploading, check the requested format and size. Use descriptive file names without identity numbers, such as degree-certificate.pdf or experience-letter.pdf. Open each file to ensure it is readable and belongs to the correct application.",
+    "Save the submission reference, application date, exact role and deadline. A simple tracker with columns for employer, post, deadline, status and next action lets you manage several applications without confusing their requirements. Keep records securely and remove unnecessary copies when you no longer need them."
+  ]
+},
+{
+  "id": "prepare-for-first-job-interview",
+  "title": "A practical first-interview preparation plan",
+  "category": "Career tips",
+  "date": "January 1, 2027",
+  "excerpt": "Build a focused preparation routine using the actual job description, evidence from your studies or experience, and thoughtful questions.",
+  "content": [
+    "Read the vacancy description and identify three responsibilities you can explain. For each, write a concise example from your studies, internship, volunteer work or previous employment. If you have not performed the task before, explain how you would learn it rather than inventing experience.",
+    "Prepare a short introduction: your qualification, relevant practical experience and the reason you want this particular role. Avoid simply reciting your CV. The interviewer needs to understand the connection between your background and what the employer is hiring for.",
+    "Practise a structured example: describe the situation, explain the task, say what you personally did, and describe the result. Choose an honest example where there was a clear problem or decision. If the result was not measured numerically, describe the concrete outcome without manufacturing figures.",
+    "Check the interview instructions. Confirm the venue or official online link, required documents, time zone and contact point. Allow time for travel or technical issues. If a recruiter unexpectedly changes the location or requests an unofficial payment, verify the change through the employer.",
+    "Prepare two role-specific questions, such as the main priorities during the first three months or how new team members are trained. After the interview, privately record what went well, which questions were difficult and what you will improve. This helps even when you do not receive an offer."
+  ]
+},
+
   {
     id: 'cv-guide',
     title: 'How to Write a Job-Winning CV for Pakistan Market',
