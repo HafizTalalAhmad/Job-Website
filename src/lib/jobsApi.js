@@ -1,4 +1,5 @@
 import { getAdminAccessToken, isLocalDemo } from './supabaseAuth'
+import { rankRelatedJobs } from '../utils/jobQuality'
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -356,36 +357,48 @@ async function fetchPublicJobById(id, {signal} = {}) {
   return rows.length ? mapRowToJob(rows[0]) : null
 }
 
-// Suggestions are optional: bounded queries for the same employer/category, not
-// a full inventory download. Only the display/status fields required are read.
+// Keep suggestions lightweight: bounded, anonymous public queries, with a
+// same-sector recency fallback when exact matches do not fill the list.
 async function fetchRelatedPublicJobs(job, {day,signal} = {}) {
   if (!hasSupabaseConfig) {
     requireLocalDemo()
-    return readLocalJobs().filter(item=>item.id !== job.id && item.type === job.type &&
-      (item.category === job.category || item.organization === job.organization))
+    return rankRelatedJobs(job, readLocalJobs(), day)
   }
   if (!UUID_PATTERN.test(job?.id || '') || !['government','private'].includes(job.type) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(day || '')) return []
-  const filters = [['organization',job.organization],['category',job.category]].filter(([,value])=>typeof value==='string' && value.trim() && value.length<=500 && !/[\u0000-\u001f\u007f]/.test(value))
-  const pages = await Promise.all(filters.map(async ([field,value])=>{
+  const limit = 6
+  const fields = ['organization','category','city','province']
+  const filters = fields.map(field => [field, job[field]]).filter(([,value]) =>
+    typeof value === 'string' && value.trim() && value.length <= 500 && !/[\u0000-\u001f\u007f]/.test(value))
+  const fetchPage = async ([field,value] = []) => {
     const endpoint = new URL(`${SUPABASE_URL}/rest/v1/jobs_public`)
-    endpoint.searchParams.set('select','id,title,organization,city,category,type,post_date,deadline,apply_link,is_archived')
+    endpoint.searchParams.set('select','id,title,organization,city,province,category,type,post_date,deadline,apply_link,is_archived')
     endpoint.searchParams.set('id','neq.'+job.id)
     endpoint.searchParams.set('type','eq.'+job.type)
     endpoint.searchParams.set('is_archived','eq.false')
     endpoint.searchParams.set('deadline','gte.'+day)
     endpoint.searchParams.set('post_date','lte.'+day)
-    endpoint.searchParams.set(field,'eq.'+value)
+    if (field) endpoint.searchParams.set(field,'eq.'+value)
     endpoint.searchParams.set('order','post_date.desc,id.asc')
-    endpoint.searchParams.set('limit','4')
+    endpoint.searchParams.set('limit',String(limit))
     const response = await fetch(endpoint.href,{headers:headers(),signal})
     if (!response.ok) throw new Error(`Failed to fetch related vacancies: ${response.status}`)
     const rows = await response.json()
-    if (!Array.isArray(rows) || rows.length > 4) throw new Error('Invalid related vacancy response.')
-    return rows.filter(row=>UUID_PATTERN.test(row?.id || '') && row.id !== job.id && row.type === job.type && row.is_archived === false && row[field] === value)
-  }))
-  const unique = new Map(pages.flat().map(row=>[row.id,mapRowToJob(row)]))
-  return [...unique.values()].sort((a,b)=>String(b.postDate || '').localeCompare(String(a.postDate || '')) || a.id.localeCompare(b.id))
+    if (!Array.isArray(rows) || rows.length > limit) throw new Error('Invalid related vacancy response.')
+    return rows.filter(row=>UUID_PATTERN.test(row?.id || '') && row.id !== job.id &&
+      row.type === job.type && row.is_archived === false && (!field || row[field] === value)).map(mapRowToJob)
+  }
+  const pages = await Promise.allSettled(filters.map(filter => fetchPage(filter)))
+  const candidates = pages.flatMap(page => page.status === 'fulfilled' ? page.value : [])
+  let ranked = rankRelatedJobs(job, candidates, day, limit)
+  if (ranked.length < limit && !signal?.aborted) {
+    try {
+      ranked = rankRelatedJobs(job, [...candidates, ...await fetchPage()], day, limit)
+    } catch (error) {
+      if (!ranked.length && !pages.some(page => page.status === 'fulfilled')) throw error
+    }
+  }
+  return ranked
 }
 
 async function fetchPublicJobs({ scope = 'all', day, includeId, signal } = {}) {
