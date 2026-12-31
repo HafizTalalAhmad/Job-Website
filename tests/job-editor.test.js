@@ -8,6 +8,7 @@ const sources = {}
 for (const name of ['supabaseAuth', 'editorAuth', 'jobsApi', 'editorJobsApi']) {
   sources[name] = await readFile(new URL('../src/lib/' + name + '.js', import.meta.url), 'utf8')
 }
+sources.jobQuality = await readFile(new URL('../src/utils/jobQuality.js', import.meta.url), 'utf8')
 const uid = '11111111-1111-4111-8111-111111111111'
 const user = { id: uid, email: 'editor@example.invalid', user_metadata: { role: 'administrator' } }
 const session = { user, access_token: 'editor-token', refresh_token: 'editor-refresh', expires_at: Date.now() / 1000 + 3600 }
@@ -28,7 +29,7 @@ async function harness(handle) {
   })
   const modules = Object.fromEntries(Object.entries(sources).map(([name, source]) =>
     [name, new vm.SourceTextModule(source, { context, initializeImportMeta: meta => { meta.env = env } })]))
-  await modules.editorJobsApi.link(spec => modules[spec.slice(2)])
+  await modules.editorJobsApi.link(spec => spec === '../utils/jobQuality' ? modules.jobQuality : modules[spec.slice(2)])
   await modules.editorJobsApi.evaluate()
   return { auth: modules.editorAuth.namespace, api: modules.editorJobsApi.namespace, admin: modules.supabaseAuth.namespace, calls, sessionStorage }
 }

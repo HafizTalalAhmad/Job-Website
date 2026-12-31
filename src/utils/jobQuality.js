@@ -55,3 +55,14 @@ export function publicationError(job, otherJobs = [], today = pakistanToday()) {
   }
   return ''
 }
+
+/** Order open vacancies in the same sector by relevance, then recency. */
+export function rankRelatedJobs(current, candidates, today, limit = 6) {
+  const matches = (item, field) => normalize(current[field]) !== '' && normalize(current[field]) === normalize(item[field])
+  const priority = item => ['organization', 'category', 'city', 'province'].findIndex(field => matches(item, field))
+  const score = item => { const rank = priority(item); return rank === -1 ? 4 : rank }
+  const unique = new Map(candidates.filter(item => item.id !== current.id &&
+    item.type === current.type && jobStatus(item, today) === 'open').map(item => [item.id, item]))
+  return [...unique.values()].sort((a, b) => score(a) - score(b) ||
+    b.postDate.localeCompare(a.postDate) || a.id.localeCompare(b.id)).slice(0, limit)
+}
