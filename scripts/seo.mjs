@@ -114,9 +114,10 @@ function listing(jobs, today, type = '') {
     ' · closes <time datetime="'+job.deadline+'">'+job.deadline+'</time></li>').join('') + '</ul>' :
     '<p>No current vacancies in this category are available in the index. Please check the live listings for newly published notices.</p>'
   const body = '<h1>' + label + '</h1><p>' + intro + '</p><p class="note">Index refreshed ' + today + ' (Pakistan time).</p>' +
-    '<section><h2>Published vacancies</h2>' + list + link('/#/jobs/'+(type||'all'),'Browse and filter live listings','button') +
+    '<section><h2>Published vacancies</h2><div id="live-vacancy-index" data-sector="' + type + '">' + list + '</div>' +
+    '<p class="note" id="live-vacancy-status" role="status"></p>' + link('/#/jobs/'+(type||'all'),'Browse and filter live listings','button') +
     '</section><section><h2>Browse by sector</h2><p>' + link('/vacancies/government/','Government vacancies') + ' · ' +
-    link('/vacancies/private/','Private vacancies') + '</p><p>Always use the original employer application link. Pakistan Jobs Hub does not accept applications on employers’ behalf.</p></section>'
+    link('/vacancies/private/','Private vacancies') + '</p><p>Always use the original employer application link. Pakistan Jobs Hub does not accept applications on employers’ behalf.</p></section><script type="module" src="/vacancy-index/scripts/live-index.mjs"></script>'
   return {path, html:page({title:label,description:intro,path,body,index:filtered.length>0}), index:filtered.length>0}
 }
 

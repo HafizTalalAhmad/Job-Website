@@ -1,32 +1,27 @@
-import { mkdir, writeFile, rm, access, readFile } from 'node:fs/promises'
+import { mkdir, writeFile, rm, access, readFile, copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { generatePages, adsTxt, withSearchConsoleVerification, withAdSenseVerification } from './seo.mjs'
 
-const SELECT = 'id,title,organization,city,province,country,type,employment_type,source,post_date,deadline,summary,description,job_positions,requirements,apply_procedure,apply_link,is_archived'
-export async function fetchIndexRows({url,key,fetcher=fetch}) {
-  if (!url || !key) throw new Error('Public Supabase build configuration is required.')
-  const base = new URL(url)
-  if (base.protocol !== 'https:' || base.username || base.password) throw new Error('Invalid public API URL.')
-  const rows = []
-  for (let i=0; i<1000; i++) {
-    const endpoint = new URL('/rest/v1/jobs_public',base)
-    endpoint.search = new URLSearchParams({select:SELECT, is_archived:'eq.false', order:'id.asc', limit:'200',offset:String(rows.length)})
-    const response = await fetcher(endpoint,{headers:{apikey:key,Authorization:'Bearer '+key},signal:AbortSignal.timeout(20000)})
-    if (!response.ok) throw new Error('Could not fetch public vacancy index: HTTP '+response.status)
-    const page = await response.json()
-    if (!Array.isArray(page)) throw new Error('Unexpected vacancy index response.')
-    if (!page.length) return rows
-    rows.push(...page)
-  }
-  throw new Error('Vacancy index exceeded safe pagination limit.')
-}
+import { fetchIndexRows } from './index-data.mjs'
+export { fetchIndexRows } from './index-data.mjs'
 
 async function main() {
   const dist = 'dist'
   await access(join(dist,'index.html'))
   const rows = await fetchIndexRows({url:process.env.VITE_SUPABASE_URL,key:process.env.VITE_SUPABASE_ANON_KEY})
   const generated = generatePages(rows)
+  // Publish browser-safe copies of the shared eligibility and public read code.
+  const runtimeDir = join(dist,'vacancy-index')
+  await mkdir(join(runtimeDir,'scripts'),{recursive:true})
+  await mkdir(join(runtimeDir,'src','utils'),{recursive:true})
+  for (const file of ['seo.mjs','index-data.mjs','live-index.mjs']) {
+    await copyFile(new URL('./'+file,import.meta.url),join(runtimeDir,'scripts',file))
+  }
+  await copyFile(new URL('../src/utils/jobQuality.js',import.meta.url),join(runtimeDir,'src','utils','jobQuality.js'))
+  // This is exactly the public anonymous key already shipped in the SPA, never a service-role credential.
+  await writeFile(join(runtimeDir,'scripts','config.mjs'),
+    'export default '+JSON.stringify({url:process.env.VITE_SUPABASE_URL,key:process.env.VITE_SUPABASE_ANON_KEY})+';\n')
   const publisherId = process.env.ADSENSE_PUBLISHER_ID?.trim()
   const ads = adsTxt(publisherId)
   const home = await readFile(join(dist,'index.html'),'utf8')

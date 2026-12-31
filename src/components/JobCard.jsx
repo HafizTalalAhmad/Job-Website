@@ -1,6 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { formatDate } from '../utils/jobs'
+import { jobHeadline } from '../utils/jobHeadline.js'
 
 function JobCard({ job }) {
   const positions = (job.jobPositions || job.requirements || []).slice(0, 12)
@@ -16,7 +17,7 @@ function JobCard({ job }) {
             {formatDate(job.postDate)} - {job.source}
           </p>
           <p className="job-summary">
-            <Link to={`/job/${job.id}`} className="job-summary-link">{job.summary}</Link>
+            <Link to={`/job/${job.id}`} className="job-summary-link">{jobHeadline(job)}</Link>
           </p>
           <p className="legacy-country">{countryText}</p>
           <p className="job-location-line">{locationLine}</p>
