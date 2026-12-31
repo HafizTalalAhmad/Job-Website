@@ -1,0 +1,7 @@
+export const aboutSections = [
+  { title: 'Who we are', text: 'Pakistan Jobs Hub is an independent job information website for government and private-sector vacancies in Pakistan. We are not a government department, recruiter, or hiring authority.' },
+  { title: 'How vacancies are selected', text: 'We collect vacancy information from employer notices and recruitment portals. Collected notices are prepared for administrator review before publication. We organise available facts into readable summaries and link to the application source; applicants must confirm the original notice, requirements and latest closing date.' },
+  { title: 'Corrections and safety', text: 'If a notice is inaccurate, closed, suspicious or missing a source, send the listing link and the original notice through our contact form. Do not send passwords, identity documents, or banking information. Pakistan Jobs Hub does not accept job applications or guarantee selection.' },
+  { title: 'Our career guides', text: 'Our guides explain practical application and interview preparation. They offer general information, not official eligibility decisions. Check the employer’s own instructions for each vacancy.' }
+]
+export const contactIntro = 'Use the contact form for corrections, suspicious vacancy reports, website feedback, privacy requests and business enquiries. Include the relevant listing URL and official source when reporting an error. Never include passwords, CNIC scans, banking details or application documents.'

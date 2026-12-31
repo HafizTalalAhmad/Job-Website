@@ -33,7 +33,8 @@ function JobsProvider({ children }) {
   const [today, setToday] = useState(pakistanToday)
   const isAdminRoute = Boolean(matchPath('/admin', pathname))
   const detailId = matchPath('/job/:id', pathname)?.params?.id || ''
-  const scope = isAdminRoute ? (adminInventory ? 'admin' : 'locked') : detailId ? 'detail' : matchPath('/archives', pathname) ? 'all' : 'open'
+  const informational = /^\/(about|contact|blog|terms|privacy)(\/|$)/.test(pathname)
+  const scope = informational ? 'informational' : isAdminRoute ? (adminInventory ? 'admin' : 'locked') : detailId ? 'detail' : matchPath('/archives', pathname) ? 'all' : 'open'
   const requestKey = [scope, today, detailId].join('|')
   const isLoadingJobs = loadedKey !== requestKey
 
@@ -49,7 +50,7 @@ function JobsProvider({ children }) {
     const controller = new AbortController()
     setLoadedKey('')
     setJobsError('')
-    if (scope === 'locked') {
+    if (scope === 'locked' || scope === 'informational') {
       setPublicJobs([])
       setLoadedKey(requestKey)
       return () => controller.abort()

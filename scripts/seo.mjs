@@ -70,7 +70,7 @@ export function jobSchema(job, today = pakistanToday()) {
 
 const css = `*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#162b25;font:16px/1.6 system-ui,sans-serif}header{background:#0b5730;color:white}header a{color:white}nav,main,footer{max-width:960px;margin:auto;padding:1.25rem}nav{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}nav strong{font-size:1.2rem;margin-right:auto}a{color:#075d38;text-underline-offset:.2em}h1{font-size:clamp(1.7rem,5vw,2.5rem);line-height:1.2;margin:.5em 0}h2{line-height:1.3;font-size:1.35rem}section,article{background:white;border:1px solid #d9e1df;border-radius:12px;padding:clamp(1rem,4vw,2rem);margin:1.2rem 0;overflow-wrap:anywhere}ul{padding-left:1.4rem}li{margin:.5rem 0}dt{font-weight:700}dd{margin:0 0 1em}dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem}time{font-variant-numeric:tabular-nums}.button{display:inline-block;background:#0b5730;color:white;border-radius:6px;padding:.65em 1em;font-weight:700;margin-top:.5em}.note,footer{color:#4c5e55;font-size:.92rem}footer{border-top:1px solid #d9e1df}a:focus-visible{outline:3px solid #e8b71f;outline-offset:3px}`
 
-function page({title, description, path, body, schema, index = true}) {
+export function page({title, description, path, body, schema, index = true}) {
   const fullTitle = title + ' | Pakistan Jobs Hub'
   const url = absolute(path)
   return '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
@@ -81,8 +81,8 @@ function page({title, description, path, body, schema, index = true}) {
     (!index ? '<meta name="robots" content="noindex,follow">' : '') +
     (schema ? '<script type="application/ld+json">' + jsonScript(schema) + '</script>' : '') +
     '<style>' + css + '</style></head><body><header><nav><strong>' + link('/', 'Pakistan Jobs Hub') +
-    '</strong>' + link('/vacancies/', 'Vacancies') + link('/#/jobs/government', 'Government jobs') + link('/#/jobs/private', 'Private jobs') +
-    '</nav></header><main>' + body + '</main><footer>' + link('/#/about','About') + ' · ' + link('/#/contact','Contact') + ' · ' +
+    '</strong>' + link('/vacancies/', 'Vacancies') + link('/#/jobs/government', 'Government jobs') + link('/#/jobs/private', 'Private jobs') + link('/career-guides/', 'Career guides') +
+    '</nav></header><main>' + body + '</main><footer>' + link('/about/','About') + ' · ' + link('/contact/','Contact') + ' · ' +
     link('/#/privacy','Privacy') + ' · ' + link('/#/terms','Terms') + '<p>Pakistan Jobs Hub is an independent job information service, not a hiring authority.</p></footer><script type="module" src="/pjh-aggregate.js"></script></body></html>\n'
 }
 
@@ -121,10 +121,10 @@ function listing(jobs, today, type = '') {
   return {path, html:page({title:label,description:intro,path,body,index:filtered.length>0}), index:filtered.length>0}
 }
 
-export function generatePages(rows, today = pakistanToday()) {
+export function generatePages(rows, today = pakistanToday(), extraPages = []) {
   const jobs = eligibleJobs(rows, today)
   const pages = [listing(jobs,today), listing(jobs,today,'government'), listing(jobs,today,'private'),
-    ...jobs.map(job=>({path:detailPath(job),html:detail(job,today),index:true}))]
+    ...jobs.map(job=>({path:detailPath(job),html:detail(job,today),index:true})), ...extraPages]
   const urls = ['/', ...pages.filter(p=>p.index).map(p=>p.path)]
   const sitemap = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' +
     urls.map(path=>'  <url><loc>'+escapeHtml(absolute(path))+'</loc></url>').join('\n')+'\n</urlset>\n'

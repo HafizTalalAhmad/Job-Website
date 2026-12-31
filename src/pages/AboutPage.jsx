@@ -1,5 +1,7 @@
 import React from 'react'
+import { Link } from 'react-router-dom'
 import Breadcrumbs from '../components/Breadcrumbs'
+import { aboutSections } from '../data/editorial'
 
 function AboutPage() {
   return (
@@ -7,15 +9,10 @@ function AboutPage() {
       <Breadcrumbs />
       <section className="panel about-panel">
         <h1 className="panel-title">About Pakistan Jobs Hub</h1>
-        <p>
-          Pakistan Jobs Hub is an independent job information website for government and private sector vacancies in Pakistan.
-        </p>
-        <p>
-          Published listings include employer and application information from vacancy notices. Applicants should confirm requirements and closing dates with the original employer. The website is not a hiring authority.
-        </p>
+        {aboutSections.map(section => <section key={section.title}><h2>{section.title}</h2><p>{section.text}</p></section>)}
+        <p><a href="/career-guides/">Explore career guides</a> · <Link to="/contact">Contact Us</Link> · <Link to="/privacy">Privacy Policy</Link></p>
       </section>
     </main>
   )
 }
-
 export default AboutPage

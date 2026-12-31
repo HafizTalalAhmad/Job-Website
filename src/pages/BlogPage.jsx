@@ -1,5 +1,4 @@
 import React from 'react'
-import { Link } from 'react-router-dom'
 import Breadcrumbs from '../components/Breadcrumbs'
 import { blogPosts as posts } from '../data/blogPosts'
 
@@ -8,7 +7,7 @@ function BlogPage() {
     <main className="container page-block">
       <Breadcrumbs />
       <section className="panel">
-        <h1 className="panel-title">Blog & Column Writing</h1>
+        <h1 className="panel-title">Career Guides</h1>
         <p className="panel-intro">
           Career advice, exam preparation, and opinion columns for students, fresh graduates, and professionals.
         </p>
@@ -23,7 +22,7 @@ function BlogPage() {
             </div>
             <h2>{post.title}</h2>
             <p>{post.excerpt}</p>
-            <Link to={`/blog/${post.id}`}>Read Full Article</Link>
+            <a href={`/career-guides/${post.id}/`}>Read full article</a>
           </article>
         ))}
       </section>
