@@ -5,6 +5,7 @@ import vm from 'node:vm'
 import { webcrypto } from 'node:crypto'
 
 const authSource = await readFile(new URL('../src/lib/supabaseAuth.js', import.meta.url), 'utf8')
+const qualitySource = await readFile(new URL('../src/utils/jobQuality.js', import.meta.url), 'utf8')
 const apiSource = await readFile(new URL('../src/lib/jobsApi.js', import.meta.url), 'utf8')
 const env = { VITE_SUPABASE_URL: 'https://test.invalid', VITE_SUPABASE_ANON_KEY: 'anon-test', DEV: false }
 const key = 'jobs_hub_admin_session'
@@ -40,7 +41,9 @@ async function harness({ config = env, currentSession, handle = () => response(n
   const init = (meta) => { meta.env = config }
   const auth = new vm.SourceTextModule(authSource, { context, initializeImportMeta: init })
   const api = new vm.SourceTextModule(apiSource, { context, initializeImportMeta: init })
+  const quality = new vm.SourceTextModule(qualitySource, { context })
   await api.link((specifier) => {
+    if (specifier === '../utils/jobQuality') return quality
     assert.equal(specifier, './supabaseAuth')
     return auth
   })
@@ -345,26 +348,45 @@ test('individual missing and invalid responses fail closed',async()=>{
   const failed=await harness({handle:()=>response({},403)})
   await assert.rejects(failed.api.fetchPublicJobById(id),/403/)
 })
-test('related vacancy queries are bounded, filtered, anonymous, deduplicated and lightweight',async()=>{
-  const current={id:'00000000-0000-4000-8000-000000000001',organization:'Agency, A & B',category:'Engineering',type:'government'}
-  const related={...current,id:'00000000-0000-4000-8000-000000000002',is_archived:false}
+test('related vacancy queries are bounded, filtered, anonymous and ranked with a same-sector fallback',async()=>{
+  const current={id:'00000000-0000-4000-8000-000000000001',organization:'Agency, A & B',category:'Engineering',city:'Islamabad',province:'ICT',type:'government'}
+  const make=(n, extra={})=>({id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),title:'Vacancy '+n,organization:'Other Agency',category:'Other',city:'Lahore',province:'Punjab',type:'government',is_archived:false,post_date:'2026-12-30',deadline:'2027-01-10',apply_link:'https://agency.gov.pk/jobs',...extra})
+  const employer=make(2,{organization:current.organization})
+  const category=make(3,{category:current.category})
+  const city=make(4,{city:current.city})
+  const province=make(5,{province:current.province})
+  const latest=make(6,{post_date:'2026-12-31'})
+  const expired=make(7,{deadline:'2026-12-31'})
+  const privateJob=make(8,{type:'private'})
   const {api,calls}=await harness({handle:call=>{
     const query=new URL(call.url).searchParams
     assert.equal(query.get('id'),'neq.'+current.id)
-    assert.equal(query.get('limit'),'4')
+    assert.equal(query.get('limit'),'6')
     assert.equal(query.get('type'),'eq.government')
     assert.equal(query.get('is_archived'),'eq.false')
     assert.equal(query.get('deadline'),'gte.2027-01-01')
     assert.equal(query.get('post_date'),'lte.2027-01-01')
-    assert.ok(query.get('organization')==='eq.'+current.organization || query.get('category')==='eq.'+current.category)
     assert.ok(!query.get('select').includes('description'))
-    return response([related])
+    if(query.has('organization')) return response([employer])
+    if(query.has('category')) return response([category])
+    if(query.has('city')) return response([city])
+    if(query.has('province')) return response([province])
+    return response([latest,employer,expired,privateJob,make(9)])
   }})
   const rows=await api.fetchRelatedPublicJobs(current,{day:'2027-01-01'})
-  assert.equal(calls.length,2)
-  assert.equal(rows.length,1)
-  assert.equal(rows[0].id,related.id)
+  assert.equal(calls.length,5)
+  assert.deepEqual(Array.from(rows,r=>r.id),[employer.id,category.id,city.id,province.id,latest.id,make(9).id])
   assert.ok(calls.every(call=>call.headers.Authorization==='Bearer anon-test'))
+})
+test('failed exact queries still allow same-sector fallback on private detail pages',async()=>{
+  const current={id:'00000000-0000-4000-8000-000000000001',organization:'Employer',category:'Engineering',type:'private'}
+  const other={id:'00000000-0000-4000-8000-000000000002',title:'Engineer',organization:'Another Employer',type:'private',is_archived:false,post_date:'2026-12-30',deadline:'2027-01-10',apply_link:'https://company.com/jobs'}
+  const {api}=await harness({handle:call=>{
+    const query=new URL(call.url).searchParams
+    return query.has('organization') || query.has('category') ? response({},503) : response([other])
+  }})
+  const rows=await api.fetchRelatedPublicJobs(current,{day:'2027-01-01'})
+  assert.deepEqual(Array.from(rows,r=>r.id),[other.id])
 })
 test('related lookup errors remain separate from successful detail retrieval',async()=>{
   const current={id:'00000000-0000-4000-8000-000000000001',organization:'Agency',category:'Engineering',type:'government'}
