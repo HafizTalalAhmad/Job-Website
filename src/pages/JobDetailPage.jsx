@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { formatDate } from '../utils/jobs'
 import Breadcrumbs from '../components/Breadcrumbs'
 import { useJobs } from '../context/JobsContext'
-import { jobStatus, safeApplyUrl, statusLabels } from '../utils/jobQuality'
+import { jobStatus, rankRelatedJobs, safeApplyUrl, statusLabels } from '../utils/jobQuality'
 
 function JobDetailPage() {
   const { allJobs, jobs, today, isLoadingJobs, jobsError } = useJobs()
@@ -34,17 +34,7 @@ function JobDetailPage() {
   const bottomApplyCopy = isPrivateJob
     ? `Please visit the company link below to apply for ${job.organization} ${job.title}:`
     : `Please visit the link given below to Apply Online for ${job.organization} ${job.title}:`
-  const relatedJobs = jobs
-    .filter(
-      (item) =>
-        item.id !== job.id &&
-        item.type === job.type &&
-        (item.category === job.category || item.organization === job.organization)
-    )
-    .slice(0, 4)
-  const otherPrivateJobs = jobs
-    .filter((item) => item.id !== job.id && item.type === 'private' && item.organization === job.organization)
-    .slice(0, 4)
+  const relatedJobs = rankRelatedJobs(job, jobs, today)
   const provinceText = job.province || (job.location ? String(job.location).split(',')[0].trim() : '-')
   const countryText = job.country || 'In Pakistan'
   const posterImage = job.posterImage || ''
@@ -181,32 +171,9 @@ function JobDetailPage() {
             </aside>
           </div>
 
-          {otherPrivateJobs.length > 0 && (
-            <section className="private-related-block">
-              <h2 className="private-related-title">Other jobs ({otherPrivateJobs.length})</h2>
-              <div className="private-related-grid">
-                {otherPrivateJobs.map((item) => (
-                  <Link key={item.id} to={`/job/${item.id}`} className="private-related-card">
-                    <span className="private-related-age">{formatDate(item.postDate)}</span>
-                    <div className="private-related-mark">
-                      {(item.organization || 'PJ')
-                        .split(' ')
-                        .filter(Boolean)
-                        .slice(0, 2)
-                        .map((part) => part[0])
-                        .join('')
-                        .toUpperCase()}
-                    </div>
-                    <strong>{item.title}</strong>
-                    <span>{item.organization}</span>
-                  </Link>
-                ))}
-              </div>
-            </section>
-          )}
-
           <section className="private-related-block">
-            <h2 className="private-related-title">Similar jobs ({relatedJobs.length})</h2>
+            <h2 className="private-related-title">Related Jobs</h2>
+            {relatedJobs.length === 0 && <p>Browse <Link to={parentTo}>{parentLabel}</Link> for more vacancies.</p>}
             <div className="private-related-grid">
               {relatedJobs.map((item) => (
                 <Link key={item.id} to={`/job/${item.id}`} className="private-related-card">
@@ -221,7 +188,8 @@ function JobDetailPage() {
                       .toUpperCase()}
                   </div>
                   <strong>{item.title}</strong>
-                  <span>{item.organization}</span>
+                  <span>{item.organization} · {item.city || item.province || "Pakistan"}</span>
+                  <span>Apply by {formatDate(item.deadline)}</span>
                 </Link>
               ))}
             </div>
@@ -316,11 +284,12 @@ function JobDetailPage() {
       {!isPrivateJob && (
         <section className="panel related-panel">
           <h2 className="panel-title">Related Jobs</h2>
+          {relatedJobs.length === 0 && <p>Browse <Link to={parentTo}>{parentLabel}</Link> for more vacancies.</p>}
           <ul className="related-list">
             {relatedJobs.map((item) => (
               <li key={item.id}>
                 <Link to={`/job/${item.id}`}>{item.title}</Link>
-                <span>{item.organization}</span>
+                <span>{item.organization} · {item.city || item.province || "Pakistan"} · Apply by {formatDate(item.deadline)}</span>
               </li>
             ))}
           </ul>
